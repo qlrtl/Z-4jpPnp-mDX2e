@@ -209,7 +209,7 @@ details.pw .duo { padding: 0 14px 14px; }
   .wrap > #side{grid-column:2;grid-row:1 / span 60;align-self:start;position:sticky;top:72px;max-height:calc(100vh - 90px);overflow:auto}
   .topbar .in{max-width:1480px}
 }
-</style>
+.sbx{border:1px solid var(--line,#ddd);border-radius:10px;margin:10px 0;padding:8px 12px;background:var(--card,transparent)}.sbx>summary{cursor:pointer;font-weight:600;padding:4px 0}.stw{overflow-x:auto}.st{width:100%;border-collapse:collapse;font-size:13px}.st th,.st td{padding:5px 7px;border-bottom:1px solid var(--line,#e5e5e5);text-align:left;vertical-align:top;white-space:nowrap}.st td.sm{white-space:normal}.st tr.mine td{background:rgba(80,160,255,.08)}.sm{font-size:12px;opacity:.75}.tagm{color:#2a7de1;font-weight:600}.inj{color:#c0392b;font-weight:600;font-size:12px}.cf{font-size:11px;padding:1px 6px;border-radius:8px;background:rgba(127,127,127,.15)}.cf-high{background:rgba(46,160,67,.2)}.cf-early{background:rgba(230,160,40,.2)}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:700px){.two{grid-template-columns:1fr}}</style>
 
 <div id="lock" hidden><form id="lockf">
   <b style="font-size:18px">Scuttle Board</b>
@@ -225,7 +225,7 @@ details.pw .duo { padding: 0 14px 14px; }
   <span style="flex:1"></span>
   <button class="act" data-act="refresh">Refresh now</button>
   <button class="act" id="lockBtn" title="Forget passphrase and token on this device">Lock</button>
-  <nav><a href="#s-team">My team</a><a href="#s-suggest">Suggested</a><a href="#s-week">Matchup</a><a href="#s-offers">Offers</a><a href="#s-trades">Trades</a><a href="#s-roster">Roster</a><a href="#s-alerts">Alerts</a><a href="#s-odds">Standings</a><a href="#s-pickups">Pickups</a><a href="#s-log">Log</a></nav>
+  <nav><a href="#s-team">My team</a><a href="#s-suggest">Suggested</a><a href="#s-week">Matchup</a><a href="#s-offers">Offers</a><a href="#s-trades">Trades</a><a href="#s-roster">Roster</a><a href="#s-alerts">Alerts</a><a href="#s-odds">Standings</a><a href="#s-pickups">Pickups</a><a href="#s-season">Season</a><a href="#s-log">Log</a></nav>
 </div></div>
 <div class="wrap">
   <header>
@@ -279,6 +279,12 @@ details.pw .duo { padding: 0 14px 14px; }
     <div class="board" id="board"><p class="empty">Shows after the next sync.</p></div>
     <div id="suggest" hidden></div>
     <div id="valadj"></div>
+  </section>
+
+  <section id="s-season">
+    <h2>Season analysis</h2>
+    <p class="sub">Rest-of-season top 50, breakouts, buy-low and sell-high, teammate-out effects, trending players and trades in other Sleeper leagues. Refreshed every night after the games.</p>
+    <div id="season"><p class="empty">Shows after the next nightly analysis.</p></div>
   </section>
 
   <section id="s-offers">
@@ -387,7 +393,54 @@ details.pw .duo { padding: 0 14px 14px; }
   const ago = (t) => { if (!t) return ""; const d = Math.round((Date.now() - t) / 864e5); return d <= 0 ? "today" : d === 1 ? "1 day ago" : `${d} days ago`; };
   const newsLine = (n) => !n ? '<span class="pos">–</span>' : `${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>` : esc(n.title)} <span class="pos">· ${ago(n.published)}</span>`;
 
+  function renderSeason(d) {
+    const el = document.getElementById("season");
+    if (!el) return;
+    const S = d.season;
+    if (!S || !S.players) { el.innerHTML = '<p class="empty">Shows after the next nightly analysis.</p>'; return; }
+    const P = S.players, f1 = (x) => (x == null ? "–" : (+x).toFixed(1)), pct = (x) => (x == null ? "–" : x + "%");
+    const who = (o) => `<b>${esc(o.n)}</b> <span class="sm">${esc(o.team || "")} · ${esc(o.pos || "")}${o.mine ? " · <span class=\"tagm\">yours</span>" : o.own ? " · " + esc(o.own) : " · FA"}</span>`;
+    const tbl = (head, rows) => `<div class="stw"><table class="st"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("") || `<tr><td colspan="${head.length}" class="sm">None right now.</td></tr>`}</tbody></table></div>`;
+    const box = (id, title, sub, body, open) => `<details class="sbx"${open ? " open" : ""}><summary>${title}</summary>${sub ? `<p class="sm">${sub}</p>` : ""}${body}</details>`;
+    const flagged = (k) => Object.values(P).filter((o) => (o.flags || []).some((x) => x.k === k || (k === "breakout" && /^breakout/.test(x.k))));
+    const fx = (o, k) => (o.flags || []).find((x) => x.k === k || (k === "breakout" && /^breakout/.test(x.k))) || {};
+    const conf = (c) => `<span class="cf cf-${esc(c)}">${esc(c)}</span>`;
+    let h = "";
+    h += box("t50", "Top 50 rest of season (our values, your scoring)", "Value = expected Lock-In value per week. Projection = last season adjusted for age. 30+/40+ = share of finished weeks with at least one game that big.",
+      tbl(["#", "Player", "Value", "Proj", "Season", "Last 10", "Min", "Pts/min", "30+ wks", "40+ wks", "Flags"], (S.top50 || []).filter((id) => P[id]).map((id, i) => { const o = P[id]; return `<tr${o.mine ? ' class="mine"' : ""}><td>${i + 1}</td><td>${who(o)}${o.inj ? ` <span class="inj">${esc(o.inj)}</span>` : ""}</td><td><b>${f1(o.V)}</b></td><td>${f1(o.proj)}</td><td>${f1(o.avg)}</td><td>${f1(o.l10)}</td><td>${f1(o.min)}</td><td>${o.fpm ?? "–"}</td><td>${pct(o.w30)}</td><td>${pct(o.w40)}</td><td class="sm">${(o.flags || []).map((x) => esc(x.k)).join(", ")}</td></tr>`; })), true);
+    const br = [...flagged("confirmed breakout"), ...flagged("breakout").filter((o) => !fx(o, "confirmed breakout").k)];
+    h += box("brk", `Breakouts &amp; league winners (${br.length})`, "Confirmed = 8+ games, averaging 15%+ above last season, 40+ games in at least 40% of weeks, and not fading. Early signal = 2–3 games of much better scoring per minute; tags say why (back from injury, or a teammate is out).",
+      tbl(["Player", "Type", "Confidence", "Why", "Season", "Last 3", "Owner"], br.map((o) => { const x = fx(o, "confirmed breakout").k ? fx(o, "confirmed breakout") : fx(o, "breakout"); return `<tr${o.mine ? ' class="mine"' : ""}><td>${who(o)}</td><td>${esc(x.k)}${(x.tags || []).length ? `<br><span class="sm">${esc(x.tags.join(", "))}</span>` : ""}</td><td>${conf(x.conf)}</td><td class="sm">${esc(x.why)}</td><td>${f1(o.avg)}</td><td>${f1(o.l3)}</td><td class="sm">${esc(o.own || "free agent")}</td></tr>`; })));
+    const bl = flagged("buy-low").sort((a, b) => b.V - a.V), sh = flagged("sell-high").sort((a, b) => b.V - a.V);
+    h += box("bl", `Buy low (${bl.length})`, "3+ games in, averaging 12%+ below what we expected, and the last 3 haven't caught up. Proven = averaged 28+ last season.",
+      tbl(["Player", "Expected", "Season", "Last 3", "Confidence", "Owner"], bl.map((o) => `<tr><td>${who(o)}</td><td>${f1(o.proj || o.ls)}</td><td>${f1(o.avg)}</td><td>${f1(o.l3)}</td><td>${conf(fx(o, "buy-low").conf)}</td><td class="sm">${esc(o.own || "free agent")}</td></tr>`)));
+    h += box("sh", `Sell high (${sh.length})`, "Last 3 games 12%+ above their normal level. Confirmed breakouts are left off this list.",
+      tbl(["Player", "Normal", "Last 3", "Owner"], sh.map((o) => `<tr${o.mine ? ' class="mine"' : ""}><td>${who(o)}</td><td>${f1(Math.max(o.proj || 0, o.avg))}</td><td>${f1(o.l3)}</td><td class="sm">${esc(o.own || "free agent")}</td></tr>`)));
+    const tm = Object.values(P).filter((o) => (o.V >= 22 || o.mine) && (o.mates || []).some((m) => m.mateOut && Math.abs(m.bump) >= 15)).sort((a, b) => b.V - a.V);
+    h += box("tm", `Teammate-out effects (${tm.length})`, "How players score while a key teammate is out right now. Minutes-driven bumps usually fade when he returns; if scoring per minute rose too, some of it may stick.",
+      tbl(["Player", "Teammate out", "With him", "Without", "Change", "Per-min change", "Read"], tm.flatMap((o) => o.mates.filter((m) => m.mateOut && Math.abs(m.bump) >= 15).map((m) => `<tr${o.mine ? ' class="mine"' : ""}><td>${who(o)}</td><td>${esc(m.mate)}</td><td>${f1(m.avgWi)} <span class="sm">(${m.gWi}g)</span></td><td>${f1(m.avgWo)} <span class="sm">(${m.gWo}g)</span></td><td>${m.bump > 0 ? "+" : ""}${m.bump}%</td><td>${m.fpmBump > 0 ? "+" : ""}${m.fpmBump}%</td><td class="sm">${esc(m.kind)}</td></tr>`))));
+    h += box("bg", "Best single games this season", "",
+      tbl(["Player", "Date", "Opp", "Pts"], (S.bestGames || []).map((g) => `<tr><td>${esc(g.n)}</td><td>${esc(g.d)}</td><td>${esc(g.opp || "")}</td><td><b>${f1(g.f)}</b></td></tr>`)));
+    const tr = S.trending || {};
+    h += box("trd", "Trending on Sleeper (last 24h)", "Adds and drops across all Sleeper leagues. Big adds that are already rostered in your league are worth checking as trade chips.",
+      `<div class="two">${tbl(["Added", "Adds", "In your league"], (tr.add || []).map((x) => `<tr><td>${esc(x.n)}</td><td>${(x.c || 0).toLocaleString()}</td><td class="sm">${esc(x.own || "free agent")}</td></tr>`))}${tbl(["Dropped", "Drops", "In your league"], (tr.drop || []).map((x) => `<tr><td>${esc(x.n)}</td><td>${(x.c || 0).toLocaleString()}</td><td class="sm">${esc(x.own || "free agent")}</td></tr>`))}</div>`);
+    const mk = S.market || {};
+    h += box("mkt", `Trades in other Sleeper leagues (${(mk.trades || []).length} from ${mk.leagues || 0} leagues)`, "Completed trades in the last 3 weeks from leagues your league-mates also play in. Scoring differs by league, so treat it as a read on who managers are moving.",
+      ((mk.moved || []).length ? `<p class="sm">Most moved: ${(mk.moved || []).slice(0, 12).map((x) => esc(x.n) + " ×" + x.c).join(", ")}</p>` : "") +
+      tbl(["League", "Side A gets", "Side B gets", "When"], (mk.trades || []).map((t) => `<tr><td class="sm">${esc(t.lg)}</td><td>${esc(t.a.join(", "))}</td><td>${esc(t.b.join(", "))}</td><td class="sm">${t.t ? new Date(t.t).toLocaleDateString() : ""}</td></tr>`)));
+    h += box("inj", `Injuries that matter (${(S.injuries || []).length})`, "Typical recovery and post-return level come from the injury type when there's no timetable.",
+      tbl(["Player", "Status", "Injury", "Typical out", "After return", "Owner"], (S.injuries || []).map((x) => `<tr><td><b>${esc(x.n)}</b> <span class="sm">${f1(x.V)}</span></td><td><span class="inj">${esc(x.inj)}</span></td><td class="sm">${esc(x.note || "")}</td><td>${x.typW != null ? "~" + x.typW + " wk" : "–"}</td><td>${x.typF != null ? Math.round(x.typF * 100) + "%" : "–"}</td><td class="sm">${esc(x.own || "free agent")}</td></tr>`)));
+    const sc = S.sched;
+    if (sc && sc.teams) {
+      const wks = [...new Set(Object.values(sc.teams).flatMap((t) => Object.keys(t).map(Number)))].sort((a, b) => a - b).filter((w) => Object.values(sc.teams).some((t) => t[w] > 0)).slice(0, 8);
+      const mineT = [...new Set(Object.values(P).filter((o) => o.mine).map((o) => o.team))];
+      h += box("sch", "Games left per week", "Your players' teams are highlighted. More games = more chances at a big Lock-In score.",
+        tbl(["Team", ...wks.map((w) => "Wk " + w)], Object.keys(sc.teams).sort().map((t) => `<tr${mineT.includes(t) ? ' class="mine"' : ""}><td>${esc(t)}</td>${wks.map((w) => `<td>${sc.teams[t][w] ?? 0}</td>`).join("")}</tr>`)));
+    }
+    el.innerHTML = `<p class="sm">Updated ${new Date(S.at).toLocaleString()}</p>` + h;
+  }
   function render(d) {
+    try { renderSeason(d); } catch (e) { console.warn("season", e); }
     const P = d.players, N = (p) => (P[p] ? P[p].name : p);
     const when = new Date(d.generated);
     document.getElementById("tbLeague").textContent = d.leagueName || "Scuttle Board";
