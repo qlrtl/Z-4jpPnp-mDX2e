@@ -479,9 +479,9 @@ details.pw .duo { padding: 0 14px 14px; }
     if (!AZ.built) {
       AZ.built = true;
       el.innerHTML = `<div class="az">
-        <div class="azside"><div class="azh">You give</div><input class="azin" data-side="give" list="azlist" placeholder="Add a player…" autocomplete="off"><div class="azchips" data-side="give"></div></div>
-        <div class="azside"><div class="azh">You get</div><input class="azin" data-side="get" list="azlist" placeholder="Add a player…" autocomplete="off"><div class="azchips" data-side="get"></div></div>
-      </div><div class="azbtns"><button type="button" id="azswap">⇄ Swap sides</button></div><datalist id="azlist"></datalist><div id="azout"></div>`;
+        <div class="azside"><div class="azh">You give</div><input class="azin" data-side="give" list="azlistG" placeholder="Add a player…" autocomplete="off"><div class="azchips" data-side="give"></div></div>
+        <div class="azside"><div class="azh">You get</div><input class="azin" data-side="get" list="azlistR" placeholder="Add a player…" autocomplete="off"><div class="azchips" data-side="get"></div></div>
+      </div><div class="azbtns"><button type="button" id="azswap">⇄ Swap sides</button></div><datalist id="azlistG"></datalist><datalist id="azlistR"></datalist><div id="azout"></div>`;
       el.querySelectorAll(".azin").forEach((inp) => inp.addEventListener("change", () => {
         const v = inp.value.trim().toLowerCase(); const PP = azPlayers();
         const id = Object.keys(PP).find((k) => PP[k].n.toLowerCase() === v) || Object.keys(PP).find((k) => PP[k].n.toLowerCase().includes(v));
@@ -490,12 +490,20 @@ details.pw .duo { padding: 0 14px 14px; }
       }));
       el.addEventListener("click", (e) => { const b = e.target.closest("[data-rm]"); if (b) { const [s, id] = b.dataset.rm.split(":"); AZ[s] = AZ[s].filter((x) => x !== id); azCalc(); } const sb = e.target.closest("#azsend"); if (sb) request("custom", { give: AZ.give, get: AZ.get }, sb); const cl = e.target.closest("#azclear"); if (cl) { AZ.give = []; AZ.get = []; azCalc(); } const sw = e.target.closest("[data-sw]"); if (sw) { const [s, id] = sw.dataset.sw.split(":"), o = s === "give" ? "get" : "give"; AZ[s] = AZ[s].filter((x) => x !== id); if (!AZ[o].includes(id)) AZ[o].push(id); azCalc(); } const sa = e.target.closest("#azswap"); if (sa) { const g = AZ.give; AZ.give = AZ.get; AZ.get = g; azCalc(); } });
     }
-    const dl = document.getElementById("azlist");
-    if (dl) dl.innerHTML = Object.values(P).sort((a, b) => (b.V || 0) - (a.V || 0)).map((p) => `<option value="${esc(p.n)}">${esc((p.team || "") + " · " + (p.pos || "") + (p.mine ? " · yours" : p.own ? " · " + p.own : " · FA"))}</option>`).join("");
     azCalc();
+  }
+  function azLists() {
+    const P = azPlayers(), all = Object.keys(P).sort((a, b) => (P[b].V || 0) - (P[a].V || 0));
+    const opt = (id) => { const p = P[id]; return `<option value="${esc(p.n)}">${esc((p.team || "") + " · " + (p.pos || "") + (p.mine ? " · yours" : p.own ? " · " + p.own : " · FA"))}</option>`; };
+    const pick = AZ.get.map((i) => P[i]).find((p) => p && p.rid && !p.mine), rid = pick && pick.rid;
+    const fill = (id, first) => { const el = document.getElementById(id); if (!el) return; const a = all.filter(first), b = all.filter((i) => !first(i)); el.innerHTML = a.concat(b).filter((i) => !AZ.give.includes(i) && !AZ.get.includes(i)).map(opt).join(""); };
+    fill("azlistG", (i) => P[i].mine);
+    fill("azlistR", (i) => rid ? P[i].rid === rid : !P[i].mine && !!P[i].own);
+    document.querySelectorAll('.azin[data-side="get"]').forEach((x) => { x.placeholder = pick ? `Add from ${pick.own}, or type any player…` : "Add a player…"; });
   }
   function azCalc() {
     const P = azPlayers(), out = document.getElementById("azout"); if (!out) return;
+    azLists();
     const f1 = (x) => (x == null ? "–" : (+x).toFixed(1));
     const chip = (s, id) => { const p = P[id] || { n: id }; return `<span class="azchip">${esc(p.n)} <b>${f1(p.V)}</b>${p.inj ? ` <span class="inj">${esc(p.inj)}</span>` : ""}<button type="button" data-sw="${s}:${id}" aria-label="Move to other side" title="Move to other side">⇄</button><button type="button" data-rm="${s}:${id}" aria-label="Remove">×</button></span>`; };
     document.querySelectorAll(".azchips").forEach((c) => { c.innerHTML = AZ[c.dataset.side].map((id) => chip(c.dataset.side, id)).join(""); });
