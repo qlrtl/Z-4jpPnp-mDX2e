@@ -296,7 +296,7 @@ details.pw .duo { padding: 0 14px 14px; }
   <section id="s-health">
     <h2>Bot health</h2>
     <p class="sub">What is running in the Sleeper tab, when it last ran, and switches you can flip from here.</p>
-    <div id="health"><p class="empty">Loading…</p></div>
+    <div id="bothealth"><p class="empty">Loading…</p></div>
   </section>
 
   <section id="s-analyze">
@@ -539,7 +539,7 @@ details.pw .duo { padding: 0 14px 14px; }
     return Math.min(90, Math.round(100 / (1 + Math.exp(-(x1 - 6 * x2 - 0.8 * Math.max(0, x3) + 1) / 5))));
   }
   function renderHealth(d) {
-    const el = document.getElementById("health"); if (!el) return;
+    const el = document.getElementById("bothealth"); if (!el) return;
     if (!el.dataset.b) { el.dataset.b = "1"; el.addEventListener("click", (e) => { const b = e.target.closest("[data-set]"); if (b) request("setting", { tx: b.dataset.set }, b); }); }
     const H = d.health || {}, B = H.bots || {}, S = H.switches || {}, now = Date.now();
     const ago = (t) => { if (!t) return "never"; const m = Math.round((now - t) / 6e4); return m < 1 ? "just now" : m < 90 ? m + "m ago" : m < 2880 ? Math.round(m / 60) + "h ago" : Math.round(m / 1440) + "d ago"; };
