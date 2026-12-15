@@ -307,8 +307,8 @@ details.pw .duo { padding: 0 14px 14px; }
       <ul class="sm" style="margin:6px 0 4px 18px;padding:0;display:grid;gap:6px">
         <li><b>Value</b> = expected Lock-In points per week in your scoring (your best game each week matters most). It blends our model (78%) with League Winner's Sleeper "Lock pts/wk" projection (22%) where they rank the player.</li>
         <li><b>Same number of players:</b> you need equal or better total value.</li>
-        <li><b>Sending more players than you get:</b> what you get must beat your best players sent (same count) by about 2 points for every healthy extra player worth 24+. Injured extras and low-value players are close to free.</li>
-        <li><b>Two core starters (28+) for one player</b> fails unless that player is elite (40+): two reliable 30-point weeks are hard to replace.</li>
+        <li><b>Sending more players than you get:</b> what you get must beat your best players sent (same count) by about 2 points for every extra player worth 24+, injured or not. Low-value extras are close to free.</li>
+        <li><b>Core starters (28+):</b> if you send two or more and get back fewer, the best player you get must be elite (40+). Two-for-two only works when both players you get are core starters too.</li>
         <li><b>Open roster spots</b> count as a ~22-point free agent.</li>
         <li><b>Injuries:</b> healthy and playing counts as at least 85% available, day-to-day 75%; long-term injuries use the injury type's usual recovery time and how players come back from it.</li>
         <li><b>Back from injury:</b> scoring per minute since returning, pulled toward his normal level, counted only partly until he proves it (30% at 1–3 games, 45% at 4–5, 60% at 6+; more for proven players). Older seasons count only for players who missed last season, discounted for time and injury.</li>
@@ -540,8 +540,8 @@ details.pw .duo { padding: 0 14px 14px; }
     const after = azBest6([...mine.filter((p) => !G.includes(p)), ...R, ...Array.from({ length: freed }, () => ({ n: "free agent", V: 22, any: true }))]);
     const vG = G.reduce((a, p) => a + (p.V || 0), 0), vR = R.reduce((a, p) => a + (p.V || 0), 0);
     const maxG = Math.max(0, ...G.map((p) => p.V || 0)), maxR = Math.max(0, ...R.map((p) => p.V || 0));
-    const up = (G, R) => { const gs = G.map((p) => p.V || 0).sort((x, z) => z - x), k = R.length, mg = R.reduce((x, p) => x + (p.V || 0), 0) - gs.slice(0, k).reduce((x, z) => x + z, 0), ex = G.slice().sort((x, z) => (z.V || 0) - (x.V || 0)).slice(k).filter((p) => (p.V || 0) >= 24 && !/Out|IR/.test(p.inj || "")).length; return { ok: mg >= 2 * ex, mg, ex }; };
-    const pass = (G.length > R.length ? up(G, R).ok : vR >= vG) && !(G.length > R.length && G.filter((p) => (p.V || 0) >= 28).length >= 2 && maxR < 40);
+    const up = (G, R) => { const gs = G.map((p) => p.V || 0).sort((x, z) => z - x), k = R.length, mg = R.reduce((x, p) => x + (p.V || 0), 0) - gs.slice(0, k).reduce((x, z) => x + z, 0), ex = G.slice().sort((x, z) => (z.V || 0) - (x.V || 0)).slice(k).filter((p) => (p.V || 0) >= 24).length; return { ok: mg >= 2 * ex, mg, ex }; };
+    const pass = (G.length > R.length ? up(G, R).ok : vR >= vG) && !(G.filter((p) => (p.V || 0) >= 28).length >= 2 && R.filter((p) => (p.V || 0) >= 28).length < G.filter((p) => (p.V || 0) >= 28).length && maxR < 40);
     const tv = (p) => 0.6 * (p.avg || 0) + 0.4 * (p.l5 || p.avg || 0) - (/Out|IR/.test(p.inj || "") ? 4 : 0);
     const their = G.reduce((a, p) => a + tv(p), 0) - R.reduce((a, p) => a + tv(p), 0) - freed * 6 - 0.8 * Math.max(0, Math.max(0, ...R.map(tv)) - Math.max(0, ...G.map(tv)));
     return { delta: after.total - before.total, vG, vR, pass, their, odds: azOdds(G, R) };
@@ -610,11 +610,11 @@ details.pw .duo { padding: 0 14px 14px; }
     const delta = after.total - before.total;
     const vG = G.reduce((a, p) => a + (p.V || 0), 0), vR = R.reduce((a, p) => a + (p.V || 0), 0);
     const maxG = Math.max(...G.map((p) => p.V || 0)), maxR = Math.max(...R.map((p) => p.V || 0));
-    const core2 = G.length > R.length && G.filter((p) => (p.V || 0) >= 28).length >= 2 && maxR < 40;
-    const up = (G, R) => { const gs = G.map((p) => p.V || 0).sort((x, z) => z - x), k = R.length, mg = R.reduce((x, p) => x + (p.V || 0), 0) - gs.slice(0, k).reduce((x, z) => x + z, 0), ex = G.slice().sort((x, z) => (z.V || 0) - (x.V || 0)).slice(k).filter((p) => (p.V || 0) >= 24 && !/Out|IR/.test(p.inj || "")).length; return { ok: mg >= 2 * ex, mg, ex }; };
+    const cg = G.filter((p) => (p.V || 0) >= 28).length, cr = R.filter((p) => (p.V || 0) >= 28).length, core2 = cg >= 2 && cr < cg && maxR < 40;
+    const up = (G, R) => { const gs = G.map((p) => p.V || 0).sort((x, z) => z - x), k = R.length, mg = R.reduce((x, p) => x + (p.V || 0), 0) - gs.slice(0, k).reduce((x, z) => x + z, 0), ex = G.slice().sort((x, z) => (z.V || 0) - (x.V || 0)).slice(k).filter((p) => (p.V || 0) >= 24).length; return { ok: mg >= 2 * ex, mg, ex }; };
     const U = up(G, R);
-    let rule = G.length > R.length ? (U.ok ? ["pass", `Trading up: what you get beats your best ${R.length} sent by ${U.mg.toFixed(1)}${U.ex ? `, enough to cover ${U.ex} healthy extra player${U.ex > 1 ? "s" : ""}` : ""}.`] : ["fail", `Not enough of an upgrade: you get ${U.mg.toFixed(1)} more than your best ${R.length} sent, but sending ${U.ex} healthy extra player${U.ex > 1 ? "s" : ""} (24+) needs at least ${(2 * U.ex).toFixed(0)}.`]) : vR >= vG ? ["pass", "Equal or better value."] : ["fail", `Loses ${(vG - vR).toFixed(1)} in value.`];
-    if (core2) rule = ["fail", "Gives up two core starters (28+) for one player who isn't elite (40+): two reliable 30-point weeks are hard to replace."];
+    let rule = G.length > R.length ? (U.ok ? ["pass", `Trading up: what you get beats your best ${R.length} sent by ${U.mg.toFixed(1)}${U.ex ? `, enough to cover ${U.ex} extra player${U.ex > 1 ? "s" : ""} worth 24+` : ""}.`] : ["fail", `Not enough of an upgrade: you get ${U.mg.toFixed(1)} more than your best ${R.length} sent, but sending ${U.ex} extra player${U.ex > 1 ? "s" : ""} worth 24+ needs at least ${(2 * U.ex).toFixed(0)}.`]) : vR >= vG ? ["pass", "Equal or better value."] : ["fail", `Loses ${(vG - vR).toFixed(1)} in value.`];
+    if (core2) rule = ["fail", `Gives up ${cg} core starters (28+) but gets back only ${cr}, and none is elite (40+): reliable 30-point weeks are hard to replace.`];
     const tv = (p) => 0.6 * (p.avg || 0) + 0.4 * (p.l5 || p.avg || 0) - (/Out|IR/.test(p.inj || "") ? 4 : 0);
     const their = G.reduce((a, p) => a + tv(p), 0) - R.reduce((a, p) => a + tv(p), 0) - Math.max(0, G.length - R.length) * 6 - 0.8 * Math.max(0, Math.max(0, ...R.map(tv)) - Math.max(0, ...G.map(tv)));
     const odds = azOdds(G, R);
