@@ -303,6 +303,20 @@ details.pw .duo { padding: 0 14px 14px; }
     <h2>Trade analyzer</h2>
     <p class="sub">Build any trade and see what it does to your lineup, whether it fits your rules, and how the other manager is likely to see it.</p>
     <div id="analyze"><p class="empty">Loading…</p></div>
+    <details class="sbx" id="azrules"><summary>How trades are judged</summary>
+      <ul class="sm" style="margin:6px 0 4px 18px;padding:0;display:grid;gap:6px">
+        <li><b>Value</b> = expected Lock-In points per week in your scoring (your best game each week matters most). It blends our model (78%) with League Winner's Sleeper "Lock pts/wk" projection (22%) where they rank the player.</li>
+        <li><b>Same number of players:</b> you need equal or better total value.</li>
+        <li><b>Sending more players than you get:</b> what you get must beat your best players sent (same count) by about 2 points for every healthy extra player worth 24+. Injured extras and low-value players are close to free.</li>
+        <li><b>Two core starters (28+) for one player</b> fails unless that player is elite (40+): two reliable 30-point weeks are hard to replace.</li>
+        <li><b>Open roster spots</b> count as a ~22-point free agent.</li>
+        <li><b>Injuries:</b> healthy and playing counts as at least 85% available, day-to-day 75%; long-term injuries use the injury type's usual recovery time and how players come back from it.</li>
+        <li><b>Back from injury:</b> scoring per minute since returning, pulled toward his normal level, counted only partly until he proves it (30% at 1–3 games, 45% at 4–5, 60% at 6+; more for proven players). Older seasons count only for players who missed last season, discounted for time and injury.</li>
+        <li><b>Boosts:</b> confirmed breakouts +5%, breakouts +3%, proven rookies or second-year players (12+ games, 22+ average, a 30+ game in half their weeks) +5%, hot and healthy +4%. A bump that only comes from a teammate being out −5%.</li>
+        <li><b>Your adjustments win:</b> manual values you've set (Flagg, Trae, Miller, Sabonis) override the automatic ones.</li>
+        <li><b>Chance they accept</b> uses this season's averages and recent form, the way most managers in your league judge, calibrated nightly against the trade finder.</li>
+      </ul>
+    </details>
   </section>
 
   <section id="s-rank">
