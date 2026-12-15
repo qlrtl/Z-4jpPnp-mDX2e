@@ -526,7 +526,7 @@ details.pw .duo { padding: 0 14px 14px; }
     const after = azBest6([...mine.filter((p) => !G.includes(p)), ...R, ...Array.from({ length: freed }, () => ({ n: "free agent", V: 22, any: true }))]);
     const vG = G.reduce((a, p) => a + (p.V || 0), 0), vR = R.reduce((a, p) => a + (p.V || 0), 0);
     const maxG = Math.max(0, ...G.map((p) => p.V || 0)), maxR = Math.max(0, ...R.map((p) => p.V || 0));
-    const pass = G.length > R.length ? maxR >= maxG - 0.5 : vR >= vG;
+    const pass = (G.length > R.length ? maxR >= maxG - 0.5 : vR >= vG) && !(G.length > R.length && G.filter((p) => (p.V || 0) >= 28).length >= 2 && maxR < 40);
     const tv = (p) => 0.6 * (p.avg || 0) + 0.4 * (p.l5 || p.avg || 0) - (/Out|IR/.test(p.inj || "") ? 4 : 0);
     const their = G.reduce((a, p) => a + tv(p), 0) - R.reduce((a, p) => a + tv(p), 0) - freed * 6 - 0.8 * Math.max(0, Math.max(0, ...R.map(tv)) - Math.max(0, ...G.map(tv)));
     return { delta: after.total - before.total, vG, vR, pass, their, odds: azOdds(G, R) };
@@ -595,7 +595,9 @@ details.pw .duo { padding: 0 14px 14px; }
     const delta = after.total - before.total;
     const vG = G.reduce((a, p) => a + (p.V || 0), 0), vR = R.reduce((a, p) => a + (p.V || 0), 0);
     const maxG = Math.max(...G.map((p) => p.V || 0)), maxR = Math.max(...R.map((p) => p.V || 0));
-    const rule = G.length > R.length ? (maxR >= maxG - 0.5 ? ["pass", "Trading up: the best player you get is at least as good as the best you send."] : ["fail", "Not trading up: you send more players but don't get a better one."]) : vR >= vG ? ["pass", "Equal or better value."] : ["fail", `Loses ${(vG - vR).toFixed(1)} in value.`];
+    const core2 = G.length > R.length && G.filter((p) => (p.V || 0) >= 28).length >= 2 && maxR < 40;
+    let rule = G.length > R.length ? (maxR >= maxG - 0.5 ? ["pass", "Trading up: the best player you get is at least as good as the best you send."] : ["fail", "Not trading up: you send more players but don't get a better one."]) : vR >= vG ? ["pass", "Equal or better value."] : ["fail", `Loses ${(vG - vR).toFixed(1)} in value.`];
+    if (core2) rule = ["fail", "Gives up two core starters (28+) for one player who isn't elite (40+): two reliable 30-point weeks are hard to replace."];
     const tv = (p) => 0.6 * (p.avg || 0) + 0.4 * (p.l5 || p.avg || 0) - (/Out|IR/.test(p.inj || "") ? 4 : 0);
     const their = G.reduce((a, p) => a + tv(p), 0) - R.reduce((a, p) => a + tv(p), 0) - Math.max(0, G.length - R.length) * 6 - 0.8 * Math.max(0, Math.max(0, ...R.map(tv)) - Math.max(0, ...G.map(tv)));
     const odds = azOdds(G, R);
