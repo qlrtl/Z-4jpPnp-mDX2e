@@ -59,10 +59,10 @@ async function plan(ov){
  // RULE: when someone new comes in, bench the smallest held score (shuffle if needed), and only if playing beats holding
  function chooseIn(k,next){const inP=next.p,p=st[k],today=next.g.date,Wk=W(k),Wsk=seqValue(dsOf((seq[k]||[]).slice(1))),cp=cur(p);
   const playsToday=x=>real(x)&&(!!live(x)||upcoming(x).some(g=>g.date===today));
-  if(locked(inP)||live(inP))return null;if(real(p)&&playsToday(p)){if(live(p)||locked(p)||Object.values(seq).some(q=>q.some(x=>x.p===p&&x.g.date===today)))return null;const hg=upcoming(p).find(g=>g.date===today);if(!hg)return null;const holdV=seqValue(dsOf([{p,g:hg}].concat((seq[k]||[]).slice(1))));return{lost:cp,delta:Wk-holdV,set:[[k,inP]],why:`start ${nm(inP)} instead of letting ${nm(p)} play tonight in this slot (his ${cp} is replaced either way)`}}
+  if(locked(inP)||live(inP))return null;let leaves=false;if(real(p)&&playsToday(p)){if(live(p)||locked(p))return null;if(Object.entries(seq).some(([kk,q])=>+kk!==k&&q.some(x=>x.p===p&&x.g.date===today)))leaves=true}if(real(p)&&playsToday(p)&&!leaves){const hg=upcoming(p).find(g=>g.date===today);if(!hg)return null;const holdV=seqValue(dsOf([{p,g:hg}].concat((seq[k]||[]).slice(1))));return{lost:cp,delta:Wk-holdV,set:[[k,inP]],why:`start ${nm(inP)} instead of letting ${nm(p)} play tonight in this slot (his ${cp} is replaced either way)`}}
   const j=st.indexOf(inP);
-  if(j>=0){if(real(p)&&!ok(p,slots[j]))return null;const ci=cur(inP);return{lost:ci,delta:Wk+Math.max(cp,W(j))-Math.max(cp,Wsk)-Math.max(ci,W(j)),set:[[k,inP],[j,real(p)?p:"0"]],why:`move ${nm(inP)} from ${slots[j]} to ${slots[k]}${real(p)?`, ${nm(p)} (${cp}) to ${slots[j]}`:""} (gives up ${nm(inP)}'s ${ci})`}}
-  const opts=[{lost:cp,delta:Wk-Math.max(cp,Wsk),set:[[k,inP]],why:real(p)?`bench ${nm(p)} (${cp})`:"empty slot"}];
+  if(j>=0){if(real(p)&&(leaves||!ok(p,slots[j]))){const ci=cur(inP);return{lost:ci+(leaves?0:cp),fill:j,delta:Wk-(leaves?Wsk:Math.max(cp,Wsk))+W(j)-Math.max(ci,W(j)),set:[[k,inP],[j,"0"]],why:`move ${nm(inP)} from ${slots[j]} to ${slots[k]}`+(real(p)?(leaves?`; ${nm(p)} moves to his own slot`:`; bench ${nm(p)} (${cp})`):"")}}const ci=cur(inP);return{lost:ci,delta:Wk+Math.max(cp,W(j))-Math.max(cp,Wsk)-Math.max(ci,W(j)),set:[[k,inP],[j,real(p)?p:"0"]],why:`move ${nm(inP)} from ${slots[j]} to ${slots[k]}${real(p)?`, ${nm(p)} (${cp}) to ${slots[j]}`:""} (gives up ${nm(inP)}'s ${ci})`}}
+  if(leaves)return{lost:0,delta:Wk-Wsk,set:[[k,inP]],why:`start ${nm(inP)}; ${nm(p)} moves to his own slot`};const opts=[{lost:cp,delta:Wk-Math.max(cp,Wsk),set:[[k,inP]],why:real(p)?`bench ${nm(p)} (${cp})`:"empty slot"}];
   if(real(p))for(let kb=0;kb<slots.length;kb++){if(kb===k)continue;const h=st[kb];if(locked(h)||playsToday(h)||!ok(p,slots[kb]))continue;const ch=cur(h);opts.push({lost:ch,delta:Wk+Math.max(cp,W(kb))-Math.max(cp,Wsk)-Math.max(ch,W(kb)),set:[[k,inP],[kb,p]],why:`move ${nm(p)} (${cp}) to ${slots[kb]}, ${real(h)?`bench ${nm(h)} (${ch})`:"empty slot"}`})}
   opts.sort((a,b)=>Math.abs(b.delta-a.delta)>.05?b.delta-a.delta:a.lost-b.lost);return opts[0]}
  slots.forEach((sl,k)=>{const p=st[k];const tag=`${sl.padEnd(4)} ${real(p)?nm(p):"(empty)"}`;
@@ -82,21 +82,30 @@ async function plan(ov){
    if(r&&r.delta>C.swapMin){lines.push(`${tag}: ${c} so far; start ${nm(next.p)} (${when}, proj ${next.g.proj.toFixed(1)}): ${r.why} [+${r.delta.toFixed(1)}]`);if(!quiet)actions.push({type:"swap",slot:k,in:next.p,set:r.set,tip:next.g.start,soon,why:`start ${nm(next.p)} at ${sl}: ${r.why}`})}
    else lines.push(`${tag}: ${c} so far; NOT starting ${nm(next.p)} (${when}): ${r?`holding is worth more [${r.delta.toFixed(1)}]`:"holder also plays tonight or he is unavailable"}`);return}
   lines.push(`${tag}: ${c} so far, slot target ~${T.toFixed(1)}${next?`; next: ${nm(next.p)} ${new Date(next.g.start).toLocaleString([],{weekday:"short",hour:"numeric"})}`:""}`)});
+ {const sw=actions.filter(a=>a.type==="swap"&&!a.live).sort((x,y)=>x.tip-y.tip);const groups=[];for(const a of sw){const g=groups[groups.length-1];if(g&&a.tip-g[0].tip<GAP)g.push(a);else groups.push([a])}
+ for(const g of groups){if(g.length<2&&g[0].fill==null)continue;const s2=[...st],touched=new Set;for(const a of g)for(const [kk,pp] of a.set){if(pp==="0"&&touched.has(kk))continue;s2[kk]=pp;touched.add(kk)}
+  const benched=st.filter(x=>real(x)&&!s2.includes(x));for(let kk=0;kk<s2.length;kk++)if(s2[kk]==="0"&&real(st[kk])){const f=benched.find(x=>ok(x,slots[kk])&&!locked(x));if(f){s2[kk]=f;benched.splice(benched.indexOf(f),1)}}
+  const r=s2.filter(real),okm=new Set(r).size===r.length&&s2.every((x,kk)=>!real(x)||ok(x,slots[kk]));
+  g.forEach(a=>{const i=actions.indexOf(a);if(i>=0)actions.splice(i,1)});
+  if(!okm){const a0=g.find(a=>a.fill==null);if(a0)actions.push(a0);continue}
+  const set=s2.map((x,kk)=>[kk,x]).filter(([kk,x])=>x!==st[kk]);if(!set.length)continue;
+  actions.push({type:"swap",slot:g[0].slot,in:g[0].in,set,tip:g[0].tip,soon:g.some(a=>a.soon),why:g.map(a=>a.why).join(" + ")})}}
  const ahead=actions.filter(a=>a.type==="swap"&&!a.live),act=actions.filter(a=>!(a.type==="swap"&&!a.live&&!a.soon));
  return{snap:s,lines,actions:act,ahead,myProj,oppProj,adj,best,seq:Object.fromEntries(Object.entries(seq).map(([k,v])=>[slots[k],v.map(x=>nm(x.p)+" "+x.g.date+" "+x.g.proj.toFixed(1))])),W:Object.fromEntries(slots.map((s2,k)=>[s2,+W(k).toFixed(1)])),scar:Object.fromEntries(slots.map((s2,k)=>[s2,scarcity(k)]))}}
-async function apply(pl){const C=cfg();if(!C.live){if(pl.actions.length)log("practice mode: "+pl.actions.map(a=>a.type+" "+nm(a.p||a.in)).join(", "));return{practice:true}}
+async function apply(pl){const C=cfg();if(C.live&&await ghActive()){if(pl.actions.length)log("GitHub runner is in charge of the lineup; browser not changing anything");return{deferred:true}}if(!C.live){if(pl.actions.length)log("practice mode: "+pl.actions.map(a=>a.type+" "+nm(a.p||a.in)).join(", "));return{practice:true}}
  const s=pl.snap,st=[...s.starters],sg={...s.sg},now=Date.now();
  const G=p=>((s.players[p]||{}).games||[]),isLive=p=>real(p)&&!!G(p).find(g=>g.status!=="pre_game"&&g.status!=="complete");
  const okS=(p,k)=>!real(p)||ok(p,s.slots[k]);let n=0;
  for(const a of pl.actions){
   if(a.type==="lock"){const i=st.indexOf(a.p);if(i<0||sg[a.p])continue;if(a.slot!=null&&a.slot!==i){const o=st[a.slot];if(!sg[o]&&okS(o,i)&&!isLive(o)&&!isLive(a.p)&&ok(a.p,s.slots[a.slot])){st[i]=real(o)?o:"0";st[a.slot]=a.p}}sg[a.p]=a.gid;n++}
-  else if(a.type==="swap"){if(isLive(a.in)||sg[a.in])continue;const gi=G(a.in).find(g=>g.status==="pre_game");if(!gi||gi.start-now>C.checkLead*2*6e4)continue;
-   const bak=[...st];let bad=false;for(const [k,p] of a.set){const h=st[k];if(sg[h]||(isLive(h)&&!a.live&&h!==p)||!okS(p,k)){bad=true;break}}
+  else if(a.type==="swap"){if(isLive(a.in)||sg[a.in])continue;const gi=G(a.in).find(g=>g.status==="pre_game");const tip=a.tip||(gi&&gi.start);if(!tip||tip-now>C.checkLead*2*6e4)continue;
+   const bak=[...st];let bad=false;for(const [k,p] of a.set){const h=st[k];if(sg[h]||(isLive(h)&&!a.live&&h!==p)||!okS(p,k)||(real(p)&&isLive(p)&&st.indexOf(p)!==k)){bad=true;break}}
    if(!bad){for(const [k,p] of a.set)st[k]=p;const r=st.filter(real);if(new Set(r).size!==r.length)bad=true}
    if(bad){st.splice(0,st.length,...bak);log("skipped unsafe swap: "+a.why);continue}n++}}
  if(!n)return null;
  const q="mutation update_matchup_leg($round:Int!,$leg:Int!,$league_id:Snowflake!,$roster_id:Int!,$starters:[String],$starters_games:Map){update_matchup_leg(round:$round,leg:$leg,league_id:$league_id,roster_id:$roster_id,starters:$starters,starters_games:$starters_games){starters starters_games}}";
  const r=await fetch("https://sleeper.com/graphql",{method:"POST",headers:{"content-type":"application/json",authorization:localStorage.token},body:JSON.stringify({query:q,variables:{round:s.round,leg:s.leg,league_id:LEAGUE,roster_id:s.rosterId,starters:st,starters_games:JSON.stringify(sg)}})}).then(r=>r.json());log("applied: "+JSON.stringify(r).slice(0,200));return r}
+let ghChk=0,ghOn=false;async function ghActive(){if(window.__ghRunner)return false;if(Date.now()-ghChk<12e4)return ghOn;ghChk=Date.now();try{const c=JSON.parse(localStorage.getItem("scuttle_sync_cfg")||"{}");if(!c.token)return ghOn=false;const R=c.repo||"qlrtl/Z-4jpPnp-mDX2e";const j=await fetch(`https://api.github.com/repos/${R}/actions/workflows/lineup-runner.yml/runs?status=in_progress&per_page=1`,{headers:{authorization:"token "+c.token,accept:"application/vnd.github+json"}}).then(r=>r.json());ghOn=(j.total_count||0)>0}catch(e){}return ghOn}
 let timer=null,busy=false,lastPlanJs=null,lastHb=0,pubBlock=0;const pub={};
 function buildFallback(pl){const s=pl.snap;let cur=[...s.starters];const sg={...s.sg},steps=[];const C=cfg();
  for(const a of (pl.ahead||[]).slice().sort((x,y)=>x.tip-y.tip)){const nx=[...cur];let bad=false;for(const [k,p] of a.set){if(real(nx[k])&&sg[nx[k]]&&nx[k]!==p){bad=true;break}if(real(p)&&!ok(p,s.slots[k])){bad=true;break}nx[k]=p}const r=nx.filter(real);if(bad||new Set(r).size!==r.length||nx.join()===cur.join())continue;
