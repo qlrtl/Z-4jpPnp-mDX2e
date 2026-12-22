@@ -1,0 +1,115 @@
+(()=>{
+if(window.ScuttleLineup&&window.ScuttleLineup.stop)window.ScuttleLineup.stop();
+const LEAGUE="1371745555679543296",KEY="scuttle_lineup_cfg";
+const DEF={live:false,swapEdge:.10,blowMargin:20,blowCut:.6,adjCap:3,q4MinGames:8,checkLead:3,lockMargin:1.5,horizonMin:60,swapMin:.3,fbHorizonMin:300,fbLeadMin:45,lockFloor:.5,lockMin:26,lockMinDays:2,formBlend:.5};
+const cfg=()=>{try{return Object.assign({},DEF,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){return{...DEF}}};
+const ELIG={PG:["PG"],SG:["SG"],SF:["SF"],PF:["PF"],C:["C"],G:["PG","SG"],F:["SF","PF"],UTIL:["PG","SG","SF","PF","C"]};
+const STATUS={Out:0,IR:0,Sus:0,Suspended:0,NA:0,DNR:0,Doubtful:.35,Questionable:.85,GTD:.85,DTD:.85};
+const ESPN={GSW:"GS",NYK:"NY",SAS:"SA",NOP:"NO",UTA:"UTAH",WAS:"WSH"};
+const logs=[];const log=m=>{logs.push(`[${new Date().toLocaleString()}] ${m}`);if(logs.length>300)logs.shift()};
+const AP=()=>window.__scAllP||{};
+const nm=p=>{const x=AP()[p];return x?x.first_name+" "+x.last_name:p};
+const pos=p=>(AP()[p]||{}).fantasy_positions||[];
+const ok=(p,slot)=>(ELIG[slot]||[]).some(x=>pos(p).includes(x));
+const real=p=>!!p&&p!=="0";
+const sf=p=>{const s=(AP()[p]||{}).injury_status;return s&&STATUS[s]!=null?STATUS[s]:1};
+const GAP=99e5;
+const SEAS=(()=>{let c=null,t=0;return()=>{if(!c||Date.now()-t>6e5){try{c=JSON.parse(localStorage.getItem("scuttle_season")||"{}").players||{}}catch(e){c={}}t=Date.now()}return c}})();
+function dist(pl,g){const h=(pl.hist||[]).slice(-20).filter(x=>x>0);const l10=(SEAS()[pl.pid]||{}).l10,proj0=g&&g.proj||0,fb=cfg().formBlend,proj=l10&&proj0?(1-fb)*proj0+fb*l10:proj0;if(h.length<5)return Array.from({length:15},(_,i)=>proj*(.55+i*.065));const m=h.reduce((a,b)=>a+b,0)/h.length;return h.map(x=>x*(proj/m||1))}
+const pGE=(d,T)=>d.filter(x=>x>=T).length/d.length;
+const mean=d=>d.reduce((a,b)=>a+b,0)/d.length;
+const Emax=(d,w)=>mean(d.map(x=>Math.max(x,w)));
+function q4share(p){try{const db=JSON.parse(localStorage.getItem("scuttle_q4db")||"{}"),n=nm(p).normalize("NFD").replace(/[̀-ͯ]/g,""),g=db[n]||[];if(g.length<cfg().q4MinGames)return null;let t=0,q=0;g.forEach(x=>{t+=x.q.reduce((a,b)=>a+b,0);q+=x.q[3]+(x.q[4]||0)});return t?q/t:null}catch(e){return null}}
+async function liveMargins(){try{const d=new Date().toLocaleDateString("en-CA",{timeZone:"America/New_York"}).replace(/-/g,"");const j=await fetch("https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates="+d).then(r=>r.json());const M={};(j.events||[]).forEach(e=>{const c=e.competitions[0],t=c.competitors,per=(e.status||{}).period||0;const mg=Math.abs((+t[0].score||0)-(+t[1].score||0));t.forEach(x=>{M[x.team.abbreviation]={margin:mg,period:per,state:e.status.type.state}})});return M}catch(e){return{}}}
+function seqValue(ds){let w=0;for(let i=ds.length-1;i>=0;i--)w=i===ds.length-1?mean(ds[i]):Emax(ds[i],w);return w}
+function erf(x){const t=1/(1+.3275911*Math.abs(x)),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-x*x);return x>=0?y:-y}
+async function plan(ov){
+ if(Object.keys(AP()).length<1000){try{const x=await fetch("https://api.sleeper.app/v1/players/nba").then(r=>r.json());window.__scAllP=x;window.__scAllPAt=Date.now()}catch(e){}if(Object.keys(AP()).length<1000){log("player list not loaded: skipping this check");return null}}
+ const C=Object.assign(cfg(),ov||{}),s=await window.SleeperBot.snapshot(),now=Date.now();if(!s)return null;
+ const P=s.players,ids=s.ids,slots=s.slots,st=[...s.starters],sg={...s.sg};
+ const M=await liveMargins();
+ const G=p=>((P[p]||{}).games||[]);
+ const upcoming=p=>G(p).filter(g=>g.status==="pre_game"&&g.start>now);
+ const live=p=>real(p)&&G(p).find(g=>g.status!=="pre_game"&&g.status!=="complete");
+ const last=p=>{const c=G(p).filter(g=>g.status==="complete");return c[c.length-1]};
+ const locked=p=>real(p)&&!!sg[p];
+ const cur=p=>{if(!real(p))return 0;if(sg[p]){const g=G(p).find(x=>x.gid===sg[p]);return g&&g.actual||0}const l=live(p);if(l)return l.actual||0;const c=last(p);return c&&c.actual||0};
+ const dsOf=sq=>sq.map(x=>dist(P[x.p],x.g).map(v=>v*sf(x.p)));
+ const free=ids.filter(p=>!locked(p)&&sf(p)>0&&upcoming(p).length);
+ const scarOf=(fr,k)=>fr.filter(p=>ok(p,slots[k])).reduce((a,p)=>a+upcoming(p).length,0);
+ const scarcity=k=>scarOf(free,k);
+ function build(exP,exK){const fr=free.filter(p=>!exP.has(p)),used={},sq={};const ord=slots.map((_,k)=>k).filter(k=>!locked(st[k])&&!exK.has(k)).sort((a,b)=>(slots[a]==="UTIL")-(slots[b]==="UTIL")||scarOf(fr,a)-scarOf(fr,b));for(const k of ord){const cands=[];for(const p of fr)if(ok(p,slots[k]))for(const g of upcoming(p)){if(used[p+"|"+g.date])continue;cands.push({p,g,v:g.proj*sf(p)})}cands.sort((x,y)=>x.g.start-y.g.start);const out=[];let i=0,minStart=0;while(i<cands.length){while(i<cands.length&&cands[i].g.start<minStart)i++;if(i>=cands.length)break;const ws=cands[i].g.start;let best=null;while(i<cands.length&&cands[i].g.start<ws+GAP){const c=cands[i];if(!used[c.p+"|"+c.g.date]&&(!best||c.v>best.v))best=c;i++}if(best){out.push(best);used[best.p+"|"+best.g.date]=1;minStart=best.g.start+GAP}}sq[k]=out}return sq}
+ const val=sq=>{const w={};for(const k in sq)w[k]=seqValue(dsOf(sq[k]));return w};
+ const sum=w=>Object.values(w).reduce((a,b)=>a+b,0);
+ const seq=build(new Set,new Set),Wm=val(seq),W=k=>Wm[k]||0;
+ const myProj=slots.reduce((a,_,k)=>a+(locked(st[k])?cur(st[k]):Math.max(cur(st[k]),W(k))),0);
+ const oppProj=s.opp?s.opp.starters.reduce((a,p)=>{if(!real(p)||!P[p])return a;const c=(()=>{if(s.opp.sg[p]){const g=G(p).find(x=>x.gid===s.opp.sg[p]);return g&&g.actual||0}const c2=G(p).filter(g=>g.status!=="pre_game");return c2.length?c2[c2.length-1].actual||0:0})();const up=upcoming(p).map(g=>dist(P[p],g));return a+(s.opp.sg[p]?c:Math.max(c,up.length?seqValue(up):0))},0):null;
+ const gap=oppProj==null?0:myProj-oppProj,adj=Math.max(0,Math.min(C.adjCap,-gap/10));
+ const lines=[`Week ${s.round}: projected you ~${Math.round(myProj)} vs opponent ~${oppProj==null?"?":Math.round(oppProj)}${adj>0.5?` (behind: aiming ${adj.toFixed(1)} higher)`:adj<-0.5?` (ahead: locking ${(-adj).toFixed(1)} sooner)`:""}`];
+ const actions=[];
+ // RULE: judge each held score against every slot it could be locked in (whole-lineup cost)
+ const base=sum(Wm);let best=null;
+ slots.forEach((_,k)=>{const p=st[k];if(!real(p)||locked(p)||live(p)||!last(p))return;const c=cur(p);
+  for(let k2=0;k2<slots.length;k2++){const o=st[k2];if(locked(o)||!ok(p,slots[k2]))continue;if(k2!==k&&real(o)&&(!ok(o,slots[k])||live(o)))continue;
+   const cost=base-sum(val(build(new Set([p]),new Set([k2])))),gain=c-cost;if(!best||gain>best.gain)best={p,k,k2,c,cost,gain}}});
+ const bar=Math.max(C.lockFloor,C.lockMargin+adj);const daysLeft=new Set(ids.flatMap(p=>upcoming(p).map(g=>g.date))).size,floorOK=c=>daysLeft<C.lockMinDays||c>=C.lockMin;
+ if(best&&best.gain>=bar&&floorOK(best.c)){actions.push({type:"lock",p:best.p,gid:last(best.p).gid,slot:best.k2,why:`${best.c} beats the ~${best.cost.toFixed(1)} the lineup gives up by locking him at ${slots[best.k2]}`});lines.push(`LOCK ${nm(best.p)} ${best.c} at ${slots[best.k2]}${best.k2!==best.k?` (moving from ${slots[best.k]})`:""}: costs ~${best.cost.toFixed(1)} of future value, +${best.gain.toFixed(1)}`)}
+ else if(best)lines.push(`Best lock option: ${nm(best.p)} ${best.c} at ${slots[best.k2]} (+${best.gain.toFixed(1)}, needs +${bar.toFixed(1)}) -> hold${floorOK(best.c)?"":` (under the ${C.lockMin} minimum with ${daysLeft} game days left)`}`);
+ const quiet=actions.length>0;
+ // RULE: when someone new comes in, bench the smallest held score (shuffle if needed), and only if playing beats holding
+ function chooseIn(k,next){const inP=next.p,p=st[k],today=next.g.date,Wk=W(k),Wsk=seqValue(dsOf((seq[k]||[]).slice(1))),cp=cur(p);
+  const playsToday=x=>real(x)&&(!!live(x)||upcoming(x).some(g=>g.date===today));
+  if(locked(inP)||live(inP))return null;if(real(p)&&playsToday(p)){if(live(p)||locked(p)||Object.values(seq).some(q=>q.some(x=>x.p===p&&x.g.date===today)))return null;const hg=upcoming(p).find(g=>g.date===today);if(!hg)return null;const holdV=seqValue(dsOf([{p,g:hg}].concat((seq[k]||[]).slice(1))));return{lost:cp,delta:Wk-holdV,set:[[k,inP]],why:`start ${nm(inP)} instead of letting ${nm(p)} play tonight in this slot (his ${cp} is replaced either way)`}}
+  const j=st.indexOf(inP);
+  if(j>=0){if(real(p)&&!ok(p,slots[j]))return null;const ci=cur(inP);return{lost:ci,delta:Wk+Math.max(cp,W(j))-Math.max(cp,Wsk)-Math.max(ci,W(j)),set:[[k,inP],[j,real(p)?p:"0"]],why:`move ${nm(inP)} from ${slots[j]} to ${slots[k]}${real(p)?`, ${nm(p)} (${cp}) to ${slots[j]}`:""} (gives up ${nm(inP)}'s ${ci})`}}
+  const opts=[{lost:cp,delta:Wk-Math.max(cp,Wsk),set:[[k,inP]],why:real(p)?`bench ${nm(p)} (${cp})`:"empty slot"}];
+  if(real(p))for(let kb=0;kb<slots.length;kb++){if(kb===k)continue;const h=st[kb];if(locked(h)||playsToday(h)||!ok(p,slots[kb]))continue;const ch=cur(h);opts.push({lost:ch,delta:Wk+Math.max(cp,W(kb))-Math.max(cp,Wsk)-Math.max(ch,W(kb)),set:[[k,inP],[kb,p]],why:`move ${nm(p)} (${cp}) to ${slots[kb]}, ${real(h)?`bench ${nm(h)} (${ch})`:"empty slot"}`})}
+  opts.sort((a,b)=>Math.abs(b.delta-a.delta)>.05?b.delta-a.delta:a.lost-b.lost);return opts[0]}
+ slots.forEach((sl,k)=>{const p=st[k];const tag=`${sl.padEnd(4)} ${real(p)?nm(p):"(empty)"}`;
+  if(locked(p)){lines.push(`${tag}: locked at ${cur(p)}`);return}
+  const T=W(k)+adj,next=(seq[k]||[])[0],lg=live(p);
+  if(lg){const f=lg.frac||0,team=(P[p].team||""),mm=M[ESPN[team]||team]||{},blow=mm.margin>=C.blowMargin&&mm.period>=3?C.blowCut:1,q4=q4share(p);
+   let rem=(lg.proj||0)*(1-f)*blow;if(q4!=null&&f>=.7)rem=(lg.proj||0)*q4/0.25*(1-f)*blow;
+   const sd=Math.max(2,.45*(lg.proj||20)*Math.sqrt(Math.max(.05,1-f))),z=(T-(lg.actual||0)-rem)/sd,stay=1-0.5*(1+erf(z/Math.SQRT2));
+   const alt=next&&next.p!==p&&next.g.start-now<C.checkLead*6e4*3?pGE(dist(P[next.p],next.g).map(v=>v*sf(next.p)),T):null;
+   lines.push(`${tag}: live ${lg.actual} at ${Math.round(f*100)}%${blow<1?` (blowout: margin ${mm.margin})`:""}; chance to finish ≥${T.toFixed(1)}: ${Math.round(stay*100)}%${alt!=null?` vs ${nm(next.p)} fresh ${Math.round(alt*100)}%`:""}`);
+   if(quiet)return;
+   if(f>=.6&&(lg.actual||0)>=T&&blow<1&&floorOK(lg.actual||0))actions.push({type:"lock",p,gid:lg.gid,slot:k,why:`${lg.actual} already beats the ~${T.toFixed(1)} target and his team is in a blowout`});
+   else if(alt!=null&&alt-stay>=C.swapEdge&&ok(next.p,sl)&&!live(next.p)&&!locked(next.p)){const j=st.indexOf(next.p);if(j<0||ok(p,slots[j]))actions.push({type:"swap",live:true,slot:k,in:next.p,set:j<0?[[k,next.p]]:[[k,next.p],[j,p]],why:`${nm(next.p)} has a ${Math.round(alt*100)}% chance at ${T.toFixed(1)}+ vs ${Math.round(stay*100)}% for ${nm(p)} finishing there`})}
+   return}
+  const c=cur(p);
+  if(next&&next.p!==p&&next.g.start-now<Math.max(C.horizonMin,C.fbHorizonMin)*6e4){const soon=next.g.start-now<C.horizonMin*6e4;const r=chooseIn(k,next),when=new Date(next.g.start).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"});
+   if(r&&r.delta>C.swapMin){lines.push(`${tag}: ${c} so far; start ${nm(next.p)} (${when}, proj ${next.g.proj.toFixed(1)}): ${r.why} [+${r.delta.toFixed(1)}]`);if(!quiet)actions.push({type:"swap",slot:k,in:next.p,set:r.set,tip:next.g.start,soon,why:`start ${nm(next.p)} at ${sl}: ${r.why}`})}
+   else lines.push(`${tag}: ${c} so far; NOT starting ${nm(next.p)} (${when}): ${r?`holding is worth more [${r.delta.toFixed(1)}]`:"holder also plays tonight or he is unavailable"}`);return}
+  lines.push(`${tag}: ${c} so far, slot target ~${T.toFixed(1)}${next?`; next: ${nm(next.p)} ${new Date(next.g.start).toLocaleString([],{weekday:"short",hour:"numeric"})}`:""}`)});
+ const ahead=actions.filter(a=>a.type==="swap"&&!a.live),act=actions.filter(a=>!(a.type==="swap"&&!a.live&&!a.soon));
+ return{snap:s,lines,actions:act,ahead,myProj,oppProj,adj,best,seq:Object.fromEntries(Object.entries(seq).map(([k,v])=>[slots[k],v.map(x=>nm(x.p)+" "+x.g.date+" "+x.g.proj.toFixed(1))])),W:Object.fromEntries(slots.map((s2,k)=>[s2,+W(k).toFixed(1)])),scar:Object.fromEntries(slots.map((s2,k)=>[s2,scarcity(k)]))}}
+async function apply(pl){const C=cfg();if(!C.live){if(pl.actions.length)log("practice mode: "+pl.actions.map(a=>a.type+" "+nm(a.p||a.in)).join(", "));return{practice:true}}
+ const s=pl.snap,st=[...s.starters],sg={...s.sg},now=Date.now();
+ const G=p=>((s.players[p]||{}).games||[]),isLive=p=>real(p)&&!!G(p).find(g=>g.status!=="pre_game"&&g.status!=="complete");
+ const okS=(p,k)=>!real(p)||ok(p,s.slots[k]);let n=0;
+ for(const a of pl.actions){
+  if(a.type==="lock"){const i=st.indexOf(a.p);if(i<0||sg[a.p])continue;if(a.slot!=null&&a.slot!==i){const o=st[a.slot];if(!sg[o]&&okS(o,i)&&!isLive(o)&&!isLive(a.p)&&ok(a.p,s.slots[a.slot])){st[i]=real(o)?o:"0";st[a.slot]=a.p}}sg[a.p]=a.gid;n++}
+  else if(a.type==="swap"){if(isLive(a.in)||sg[a.in])continue;const gi=G(a.in).find(g=>g.status==="pre_game");if(!gi||gi.start-now>C.checkLead*2*6e4)continue;
+   const bak=[...st];let bad=false;for(const [k,p] of a.set){const h=st[k];if(sg[h]||(isLive(h)&&!a.live&&h!==p)||!okS(p,k)){bad=true;break}}
+   if(!bad){for(const [k,p] of a.set)st[k]=p;const r=st.filter(real);if(new Set(r).size!==r.length)bad=true}
+   if(bad){st.splice(0,st.length,...bak);log("skipped unsafe swap: "+a.why);continue}n++}}
+ if(!n)return null;
+ const q="mutation update_matchup_leg($round:Int!,$leg:Int!,$league_id:Snowflake!,$roster_id:Int!,$starters:[String],$starters_games:Map){update_matchup_leg(round:$round,leg:$leg,league_id:$league_id,roster_id:$roster_id,starters:$starters,starters_games:$starters_games){starters starters_games}}";
+ const r=await fetch("https://sleeper.com/graphql",{method:"POST",headers:{"content-type":"application/json",authorization:localStorage.token},body:JSON.stringify({query:q,variables:{round:s.round,leg:s.leg,league_id:LEAGUE,roster_id:s.rosterId,starters:st,starters_games:JSON.stringify(sg)}})}).then(r=>r.json());log("applied: "+JSON.stringify(r).slice(0,200));return r}
+let timer=null,busy=false,lastPlanJs=null,lastHb=0,pubBlock=0;const pub={};
+function buildFallback(pl){const s=pl.snap;let cur=[...s.starters];const sg={...s.sg},steps=[];const C=cfg();
+ for(const a of (pl.ahead||[]).slice().sort((x,y)=>x.tip-y.tip)){const nx=[...cur];let bad=false;for(const [k,p] of a.set){if(real(nx[k])&&sg[nx[k]]&&nx[k]!==p){bad=true;break}if(real(p)&&!ok(p,s.slots[k])){bad=true;break}nx[k]=p}const r=nx.filter(real);if(bad||new Set(r).size!==r.length||nx.join()===cur.join())continue;
+  steps.push({tip:a.tip,notBefore:Math.max(a.tip-C.fbLeadMin*6e4,steps.length?steps[steps.length-1].tip+108e5:0),notAfter:a.tip-60e3,from:cur,to:nx,in:a.in,why:a.why});cur=nx}
+ return{v:1,at:Date.now(),live:!!C.live&&!localStorage.getItem("scuttle_swaps_paused"),league:LEAGUE,round:s.round,leg:s.leg,roster:s.rosterId,sg,steps}}
+async function setVar(name,value){const c=JSON.parse(localStorage.getItem("scuttle_sync_cfg")||"{}");if(!c.token)return 0;const R=c.repo||"qlrtl/Z-4jpPnp-mDX2e",H={authorization:"token "+c.token,accept:"application/vnd.github+json","content-type":"application/json"};let r=await fetch(`https://api.github.com/repos/${R}/actions/variables/${name}`,{method:"PATCH",headers:H,body:JSON.stringify({name,value})});if(r.status===404)r=await fetch(`https://api.github.com/repos/${R}/actions/variables`,{method:"POST",headers:H,body:JSON.stringify({name,value})});return r.status}
+async function publish(pl){const now=Date.now();if(now<pubBlock)return;try{if(pl){const js=JSON.stringify(buildFallback(pl));if(js.replace(/"at":\d+,/,"")!==(lastPlanJs||"").replace(/"at":\d+,/,"")||now-lastHb>36e5){const st=await setVar("LINEUP_PLAN",js);pub.plan=st;pub.planAt=now;if(st===403){pubBlock=now+18e5;return}if(st<300)lastPlanJs=js}}
+ if(now-lastHb>3*6e4){const st=await setVar("LINEUP_HB",String(now));pub.hb=st;if(st<300)lastHb=now}}catch(e){pub.err=e.message}}
+async function retire(){try{await setVar("LINEUP_PLAN",JSON.stringify({v:1,at:Date.now(),live:false,steps:[]}))}catch(e){}}
+async function tick(){if(busy)return;busy=true;try{const pl=await plan();if(!pl)return;log(pl.lines.join(" | "));if(pl.actions.length)await apply(pl);await publish(pl);try{localStorage.setItem("scuttle_lineup_last",JSON.stringify({at:Date.now(),lines:pl.lines,actions:pl.actions.map(a=>({...a})),practice:!cfg().live}))}catch(e){}}catch(e){log("error: "+e.message)}finally{busy=false}}
+async function collectQ4(){const sl=ms=>new Promise(r=>setTimeout(r,ms));const y=new Date(Date.now()-864e5).toLocaleDateString("en-CA",{timeZone:"America/New_York"}).replace(/-/g,"");const db=JSON.parse(localStorage.getItem("scuttle_q4db")||"{}");if((db.__days||[]).includes(y))return;const j=await fetch("https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates="+y).then(r=>r.json()).catch(()=>null);for(const e of (j&&j.events)||[]){await sl(4000);const k=await fetch("https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event="+e.id).then(r=>r.ok?r.json():null).catch(()=>null);if(!k||!k.plays)continue;const idn={};(k.boxscore&&k.boxscore.players||[]).forEach(t=>(t.statistics||[]).forEach(s=>(s.athletes||[]).forEach(a=>{idn[a.athlete.id]=a.athlete.displayName})));const byName={};for(const i in idn)byName[idn[i]]=i;const F={},add=(pid,q,v)=>{if(!pid)return;(F[pid]=F[pid]||[0,0,0,0,0])[Math.min(q,5)-1]+=v};let m3=null;for(const p of k.plays){const q=(p.period&&p.period.number)||1,tx=p.text||"",ty=(p.type&&p.type.text)||"",par=(p.participants||[]).map(x=>x.athlete&&x.athlete.id);if(q===4&&m3==null)m3=Math.abs((p.awayScore||0)-(p.homeScore||0));if(p.scoringPlay&&par[0]){add(par[0],q,.5*(p.scoreValue||0)+(p.scoreValue===3?.5:0));const m=tx.match(/\((.+?) assists\)/);if(m)add(byName[m[1]]||par[1],q,1)}else if(/Rebound/i.test(ty)&&par[0])add(par[0],q,1);else{const b=tx.match(/^(.+?) blocks /);if(b)add(byName[b[1]],q,2);const s2=tx.match(/\((.+?) steals\)/);if(s2)add(byName[s2[1]],q,2);if(/Turnover|Bad Pass|Lost Ball|Traveling|Offensive Charge|Offensive Foul|Out of Bounds|3-Second|Double Dribble|Shot Clock/i.test(ty)&&par[0])add(par[0],q,-1)}}for(const pid in F){const n=idn[pid];if(!n)continue;(db[n]=db[n]||[]).push({d:y,q:F[pid].map(v=>Math.round(v*10)/10),m3});if(db[n].length>40)db[n].shift()}}db.__days=[...(db.__days||[]).slice(-60),y];try{localStorage.setItem("scuttle_q4db",JSON.stringify(db))}catch(e){}log("collected quarter splits for "+y)}
+let qtimer=null;
+function start(){stop();tick();timer=setInterval(tick,90*1000);const qt=()=>{const h=+new Date().toLocaleString("en-US",{timeZone:"America/New_York",hour:"numeric",hour12:false});if(h>=4&&h<=9)collectQ4().catch(()=>{})};qt();qtimer=setInterval(qt,60*6e4);log(`started (${cfg().live?"LIVE":"practice mode: logs only"})`)}
+function stop(){if(timer)retire();timer&&clearInterval(timer);qtimer&&clearInterval(qtimer);timer=qtimer=null}
+window.ScuttleLineup={plan,tick,start,stop,collectQ4,cfg,logs,running:()=>!!timer,buildFallback,pub,retire};
+})();
