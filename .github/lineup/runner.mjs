@@ -23,6 +23,7 @@ const store = {
   scuttle_season: JSON.stringify({ players: {} }),
 };
 globalThis.window = globalThis;
+globalThis.__ghRunner = true;
 globalThis.localStorage = {
   getItem: (k) => (k in store ? store[k] : null),
   setItem: (k, v) => { store[k] = String(v); },
