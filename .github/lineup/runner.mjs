@@ -9,7 +9,7 @@ const DIR = path.dirname(new URL(import.meta.url).pathname);
 const LIVE = process.env.LIVE === "1";
 const MAX_MIN = +(process.env.MAX_MIN || 330);        // run length before handing off
 const TICK_MS = 60e3;
-const LOOKAHEAD_MS = 6 * 36e5;                         // stay on if a game starts within 6 hours
+const LOOKAHEAD_MS = 30 * 36e5;                         // stay on if a game starts within 6 hours
 const started = Date.now();
 const say = (m) => console.log(m);
 const note = (m) => console.log(`::notice::${m}`);
