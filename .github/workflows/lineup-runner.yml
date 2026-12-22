@@ -1,0 +1,33 @@
+name: lineup-runner
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+    inputs:
+      live:
+        description: "1 = make lineup changes, 0 = read-only test"
+        default: "1"
+      minutes:
+        description: "how long to run before handing off"
+        default: "330"
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: lineup-runner
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/lineup
+      - run: node .github/lineup/runner.mjs
+        env:
+          TZ: America/New_York
+          SLEEPER_TOKEN: ${{ secrets.SLEEPER_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          LIVE: ${{ github.event.inputs.live || vars.LINEUP_RUNNER_LIVE || '0' }}
+          MAX_MIN: ${{ github.event.inputs.minutes || '330' }}
