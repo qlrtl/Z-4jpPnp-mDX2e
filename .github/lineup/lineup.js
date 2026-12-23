@@ -1,7 +1,7 @@
 (()=>{
 if(window.ScuttleLineup&&window.ScuttleLineup.stop)window.ScuttleLineup.stop();
 const LEAGUE="1371745555679543296",KEY="scuttle_lineup_cfg";
-const DEF={live:false,swapEdge:.10,blowMargin:20,blowCut:.6,adjCap:3,q4MinGames:8,checkLead:3,lockMargin:1.5,horizonMin:60,swapMin:.3,fbHorizonMin:300,fbLeadMin:45,lockFloor:.5,lockMin:26,lockMinDays:2,formBlend:.5};
+const DEF={live:false,swapEdge:.10,blowMargin:20,blowCut:.6,adjCap:3,q4MinGames:8,checkLead:3,lockMargin:.5,futureDisc:.9,bankMin:30,bankOver:5,bankTol:3,horizonMin:60,swapMin:.3,fbHorizonMin:300,fbLeadMin:45,lockFloor:.5,lockMin:26,lockMinDays:2,formBlend:.5};
 const cfg=()=>{try{return Object.assign({},DEF,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){return{...DEF}}};
 const ELIG={PG:["PG"],SG:["SG"],SF:["SF"],PF:["PF"],C:["C"],G:["PG","SG"],F:["SF","PF"],UTIL:["PG","SG","SF","PF","C"]};
 const STATUS={Out:0,IR:0,Sus:0,Suspended:0,NA:0,DNR:0,Doubtful:.35,Questionable:.85,GTD:.85,DTD:.85};
@@ -38,10 +38,12 @@ async function plan(ov){
  const free=ids.filter(p=>!locked(p)&&sf(p)>0&&upcoming(p).length);
  const scarOf=(fr,k)=>fr.filter(p=>ok(p,slots[k])).reduce((a,p)=>a+upcoming(p).length,0);
  const scarcity=k=>scarOf(free,k);
- function build(exP,exK){const fr=free.filter(p=>!exP.has(p)),used={},sq={};const ord=slots.map((_,k)=>k).filter(k=>!locked(st[k])&&!exK.has(k)).sort((a,b)=>(slots[a]==="UTIL")-(slots[b]==="UTIL")||scarOf(fr,a)-scarOf(fr,b));for(const k of ord){const cands=[];for(const p of fr)if(ok(p,slots[k]))for(const g of upcoming(p)){if(used[p+"|"+g.date])continue;cands.push({p,g,v:g.proj*sf(p)})}cands.sort((x,y)=>x.g.start-y.g.start);const out=[];let i=0,minStart=0;while(i<cands.length){while(i<cands.length&&cands[i].g.start<minStart)i++;if(i>=cands.length)break;const ws=cands[i].g.start;let best=null;while(i<cands.length&&cands[i].g.start<ws+GAP){const c=cands[i];if(!used[c.p+"|"+c.g.date]&&(!best||c.v>best.v))best=c;i++}if(best){out.push(best);used[best.p+"|"+best.g.date]=1;minStart=best.g.start+GAP}}sq[k]=out}return sq}
+ function build(exP,exK,ordIn){const fr=free.filter(p=>!exP.has(p)),used={},sq={};const ord=ordIn?ordIn.filter(k=>!locked(st[k])&&!exK.has(k)):slots.map((_,k)=>k).filter(k=>!locked(st[k])&&!exK.has(k)).sort((a,b)=>(slots[a]==="UTIL")-(slots[b]==="UTIL")||scarOf(fr,a)-scarOf(fr,b));for(const k of ord){const cands=[];for(const p of fr)if(ok(p,slots[k]))for(const g of upcoming(p)){if(used[p+"|"+g.date])continue;cands.push({p,g,v:g.proj*sf(p)})}cands.sort((x,y)=>x.g.start-y.g.start);const out=[];let i=0,minStart=0;while(i<cands.length){while(i<cands.length&&cands[i].g.start<minStart)i++;if(i>=cands.length)break;const ws=cands[i].g.start;let best=null;while(i<cands.length&&cands[i].g.start<ws+GAP){const c=cands[i];if(!used[c.p+"|"+c.g.date]&&(!best||c.v>best.v))best=c;i++}if(best){out.push(best);used[best.p+"|"+best.g.date]=1;minStart=best.g.start+GAP}}sq[k]=out}return sq}
  const val=sq=>{const w={};for(const k in sq)w[k]=seqValue(dsOf(sq[k]));return w};
  const sum=w=>Object.values(w).reduce((a,b)=>a+b,0);
- const seq=build(new Set,new Set),Wm=val(seq),W=k=>Wm[k]||0;
+ const ORD=(()=>{const nu=slots.map((_,k)=>k).filter(k=>slots[k]!=="UTIL"&&!locked(st[k])),ut=slots.map((_,k)=>k).filter(k=>slots[k]==="UTIL");const out=[];const perm=(a,c)=>{if(!a.length){out.push([...c,...ut]);return}a.forEach((x,i)=>perm(a.filter((_,j)=>j!==i),[...c,x]))};perm(nu,[]);return out})();
+ const bestBuild=(exP,exK)=>{let bs=null,bv=-1;for(const o of ORD){const sq=build(exP,exK,o),v=sum(val(sq));if(v>bv){bv=v;bs=sq}}return bs};
+ const seq=bestBuild(new Set,new Set),Wm=val(seq),W=k=>Wm[k]||0;
  const myProj=slots.reduce((a,_,k)=>a+(locked(st[k])?cur(st[k]):Math.max(cur(st[k]),W(k))),0);
  const oppProj=s.opp?s.opp.starters.reduce((a,p)=>{if(!real(p)||!P[p])return a;const c=(()=>{if(s.opp.sg[p]){const g=G(p).find(x=>x.gid===s.opp.sg[p]);return g&&g.actual||0}const c2=G(p).filter(g=>g.status!=="pre_game");return c2.length?c2[c2.length-1].actual||0:0})();const up=upcoming(p).map(g=>dist(P[p],g));return a+(s.opp.sg[p]?c:Math.max(c,up.length?seqValue(up):0))},0):null;
  const gap=oppProj==null?0:myProj-oppProj,adj=Math.max(0,Math.min(C.adjCap,-gap/10));
@@ -51,9 +53,9 @@ async function plan(ov){
  const base=sum(Wm);let best=null;
  slots.forEach((_,k)=>{const p=st[k];if(!real(p)||locked(p)||live(p)||!last(p))return;const c=cur(p);
   for(let k2=0;k2<slots.length;k2++){const o=st[k2];if(locked(o)||!ok(p,slots[k2]))continue;if(k2!==k&&real(o)&&(!ok(o,slots[k])||live(o)))continue;
-   const cost=base-sum(val(build(new Set([p]),new Set([k2])))),gain=c-cost;if(!best||gain>best.gain)best={p,k,k2,c,cost,gain}}});
+   const cost=Math.max(0,base-sum(val(bestBuild(new Set([p]),new Set([k2])))))*C.futureDisc,gain=c-cost,pref=(slots[k2]==="UTIL"?1e3:0)+scarcity(k2);if(!best||gain>best.gain+1||(gain>best.gain-1&&pref<best.pref))best={p,k,k2,c,cost,gain,pref}}});
  const bar=Math.max(C.lockFloor,C.lockMargin+adj);const daysLeft=new Set(ids.flatMap(p=>upcoming(p).map(g=>g.date))).size,floorOK=c=>daysLeft<C.lockMinDays||c>=C.lockMin;
- if(best&&best.gain>=bar&&floorOK(best.c)){actions.push({type:"lock",p:best.p,gid:last(best.p).gid,slot:best.k2,why:`${best.c} beats the ~${best.cost.toFixed(1)} the lineup gives up by locking him at ${slots[best.k2]}`});lines.push(`LOCK ${nm(best.p)} ${best.c} at ${slots[best.k2]}${best.k2!==best.k?` (moving from ${slots[best.k]})`:""}: costs ~${best.cost.toFixed(1)} of future value, +${best.gain.toFixed(1)}`)}
+ const bank=b=>b.c>=C.bankMin&&b.c>=((SEAS()[b.p]||{}).l10||0)+C.bankOver&&b.gain>=-C.bankTol;if(best&&(best.gain>=bar||bank(best))&&floorOK(best.c)){actions.push({type:"lock",p:best.p,gid:last(best.p).gid,slot:best.k2,why:`${best.c} beats the ~${best.cost.toFixed(1)} the lineup gives up by locking him at ${slots[best.k2]}`});lines.push(`LOCK ${nm(best.p)} ${best.c} at ${slots[best.k2]}${best.k2!==best.k?` (moving from ${slots[best.k]})`:""}: costs ~${best.cost.toFixed(1)} of future value, +${best.gain.toFixed(1)}`)}
  else if(best)lines.push(`Best lock option: ${nm(best.p)} ${best.c} at ${slots[best.k2]} (+${best.gain.toFixed(1)}, needs +${bar.toFixed(1)}) -> hold${floorOK(best.c)?"":` (under the ${C.lockMin} minimum with ${daysLeft} game days left)`}`);
  const quiet=actions.length>0;
  // RULE: when someone new comes in, bench the smallest held score (shuffle if needed), and only if playing beats holding
