@@ -34,7 +34,7 @@ async function plan(ov){
  const last=p=>{const c=G(p).filter(g=>g.status==="complete");return c[c.length-1]};
  const locked=p=>real(p)&&!!sg[p];
  const cur=p=>{if(!real(p))return 0;if(sg[p]){const g=G(p).find(x=>x.gid===sg[p]);return g&&g.actual||0}const l=live(p);if(l)return l.actual||0;const c=last(p);return c&&c.actual||0};
- const dsOf=sq=>sq.map(x=>dist(P[x.p],x.g).map(v=>v*sf(x.p)));
+ const TODAY=new Date(now).toLocaleDateString("en-CA",{timeZone:"America/New_York"});const dsOf=sq=>sq.map(x=>dist(P[x.p],x.g).map(v=>v*sf(x.p)*(x.g.date>TODAY?C.futureDisc:1)));
  const free=ids.filter(p=>!locked(p)&&sf(p)>0&&upcoming(p).length);
  const scarOf=(fr,k)=>fr.filter(p=>ok(p,slots[k])).reduce((a,p)=>a+upcoming(p).length,0);
  const scarcity=k=>scarOf(free,k);
@@ -50,10 +50,12 @@ async function plan(ov){
  const lines=[`Week ${s.round}: projected you ~${Math.round(myProj)} vs opponent ~${oppProj==null?"?":Math.round(oppProj)}${adj>0.5?` (behind: aiming ${adj.toFixed(1)} higher)`:adj<-0.5?` (ahead: locking ${(-adj).toFixed(1)} sooner)`:""}`];
  const actions=[];
  // RULE: judge each held score against every slot it could be locked in (whole-lineup cost)
+ const STAR=q=>{const l=(SEAS()[q]||{}).l10||0,g=upcoming(q)[0];const bp=g?(1-C.formBlend)*g.proj+C.formBlend*(l||g.proj):0;return Math.max(l,bp)};
+ const strands=(p,k2,c)=>ids.some(q=>{if(q===p||locked(q)||!upcoming(q).length)return false;const need=STAR(q);if(need<30||c>=need)return false;return !slots.some((sl,kk)=>kk!==k2&&!locked(st[kk])&&ok(q,sl))});
  const base=sum(Wm);let best=null;
  slots.forEach((_,k)=>{const p=st[k];if(!real(p)||locked(p)||live(p)||!last(p))return;const c=cur(p);
-  for(let k2=0;k2<slots.length;k2++){const o=st[k2];if(locked(o)||!ok(p,slots[k2]))continue;if(k2!==k&&real(o)&&(!ok(o,slots[k])||live(o)))continue;
-   const cost=Math.max(0,base-sum(val(bestBuild(new Set([p]),new Set([k2])))))*C.futureDisc,gain=c-cost,pref=(slots[k2]==="UTIL"?1e3:0)+scarcity(k2);if(!best||gain>best.gain+1||(gain>best.gain-1&&pref<best.pref))best={p,k,k2,c,cost,gain,pref}}});
+  for(let k2=0;k2<slots.length;k2++){const o=st[k2];if(locked(o)||!ok(p,slots[k2]))continue;if(k2!==k&&real(o)&&(!ok(o,slots[k])||live(o)))continue;if(strands(p,k2,c))continue;
+   const cost=Math.max(0,base-sum(val(bestBuild(new Set([p]),new Set([k2]))))),gain=c-cost,pref=(slots[k2]==="UTIL"?1e3:0)+scarcity(k2);if(!best||gain>best.gain+1||(gain>best.gain-1&&pref<best.pref))best={p,k,k2,c,cost,gain,pref}}});
  const bar=Math.max(C.lockFloor,C.lockMargin+adj);const daysLeft=new Set(ids.flatMap(p=>upcoming(p).map(g=>g.date))).size,floorOK=c=>daysLeft<C.lockMinDays||c>=C.lockMin;
  const bank=b=>b.c>=C.bankMin&&b.c>=((SEAS()[b.p]||{}).l10||0)+C.bankOver&&b.gain>=-C.bankTol;if(best&&(best.gain>=bar||bank(best))&&floorOK(best.c)){actions.push({type:"lock",p:best.p,gid:last(best.p).gid,slot:best.k2,why:`${best.c} beats the ~${best.cost.toFixed(1)} the lineup gives up by locking him at ${slots[best.k2]}`});lines.push(`LOCK ${nm(best.p)} ${best.c} at ${slots[best.k2]}${best.k2!==best.k?` (moving from ${slots[best.k]})`:""}: costs ~${best.cost.toFixed(1)} of future value, +${best.gain.toFixed(1)}`)}
  else if(best)lines.push(`Best lock option: ${nm(best.p)} ${best.c} at ${slots[best.k2]} (+${best.gain.toFixed(1)}, needs +${bar.toFixed(1)}) -> hold${floorOK(best.c)?"":` (under the ${C.lockMin} minimum with ${daysLeft} game days left)`}`);
