@@ -1,7 +1,7 @@
 (()=>{
 if(window.ScuttleLineup&&window.ScuttleLineup.stop)window.ScuttleLineup.stop();
 const LEAGUE="1371745555679543296",KEY="scuttle_lineup_cfg";
-const DEF={live:false,swapEdge:.10,blowMargin:20,blowCut:.6,adjCap:3,q4MinGames:8,checkLead:3,lockMargin:.5,futureDisc:.9,bankMin:30,bankOver:5,bankTol:3,horizonMin:60,swapMin:.3,fbHorizonMin:300,fbLeadMin:45,lockFloor:.5,lockMin:26,lockMinDays:2,formBlend:.5};
+const DEF={live:false,swapEdge:.10,blowMargin:20,blowCut:.6,adjCap:3,q4MinGames:8,checkLead:3,lockMargin:.5,futureDisc:.9,bankMin:30,bankOver:5,bankTol:3,horizonMin:60,swapMin:.3,fbHorizonMin:300,fbLeadMin:45,lockFloor:.5,lockMin:26,lockMinDays:2,formBlend:.7};
 const cfg=()=>{try{return Object.assign({},DEF,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){return{...DEF}}};
 const ELIG={PG:["PG"],SG:["SG"],SF:["SF"],PF:["PF"],C:["C"],G:["PG","SG"],F:["SF","PF"],UTIL:["PG","SG","SF","PF","C"]};
 const STATUS={Out:0,IR:0,Sus:0,Suspended:0,NA:0,DNR:0,Doubtful:.35,Questionable:.85,GTD:.85,DTD:.85};
