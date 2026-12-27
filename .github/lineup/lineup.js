@@ -1,7 +1,7 @@
 (()=>{
 if(window.ScuttleLineup&&window.ScuttleLineup.stop)window.ScuttleLineup.stop();
 const LEAGUE="1371745555679543296",KEY="scuttle_lineup_cfg";
-const DEF={live:false,swapEdge:.10,blowMargin:20,blowCut:.6,adjCap:3,q4MinGames:8,checkLead:3,lockMargin:.5,futureDisc:.9,bankMin:30,bankOver:5,bankTol:3,horizonMin:60,swapMin:.3,fbHorizonMin:300,fbLeadMin:45,lockFloor:.5,lockMin:26,lockMinDays:2,formBlend:.7};
+const DEF={live:false,swapEdge:.10,blowMargin:20,blowCut:.6,adjCap:3,q4MinGames:8,checkLead:3,lockMargin:.5,futureDisc:.9,bankMin:30,bankOver:5,bankTol:3,horizonMin:60,swapMin:.3,fbHorizonMin:300,fbLeadMin:45,lockFloor:.5,lockMin:26,lockMinDays:2,formBlend:.7,settleH:10};
 const cfg=()=>{try{return Object.assign({},DEF,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){return{...DEF}}};
 const ELIG={PG:["PG"],SG:["SG"],SF:["SF"],PF:["PF"],C:["C"],G:["PG","SG"],F:["SF","PF"],UTIL:["PG","SG","SF","PF","C"]};
 const STATUS={Out:0,IR:0,Sus:0,Suspended:0,NA:0,DNR:0,Doubtful:.35,Questionable:.85,GTD:.85,DTD:.85};
@@ -42,7 +42,10 @@ async function plan(ov){
  const val=sq=>{const w={};for(const k in sq)w[k]=seqValue(dsOf(sq[k]));return w};
  const sum=w=>Object.values(w).reduce((a,b)=>a+b,0);
  const ORD=(()=>{const nu=slots.map((_,k)=>k).filter(k=>slots[k]!=="UTIL"&&!locked(st[k])),ut=slots.map((_,k)=>k).filter(k=>slots[k]==="UTIL");const out=[];const perm=(a,c)=>{if(!a.length){out.push([...c,...ut]);return}a.forEach((x,i)=>perm(a.filter((_,j)=>j!==i),[...c,x]))};perm(nu,[]);return out})();
- const bestBuild=(exP,exK)=>{let bs=null,bv=-1;for(const o of ORD){const sq=build(exP,exK,o),v=sum(val(sq));if(v>bv){bv=v;bs=sq}}return bs};
+ // a finished player's unlocked score stays until someone replaces him, so it counts as the slot's floor
+ const kept=(stt,k)=>{const p=stt[k];return real(p)&&!locked(p)&&!live(p)&&last(p)&&!upcoming(p).length?cur(p):0};
+ const totOf=(sq,stt)=>{const w=val(sq);let t=0;for(const k in w)t+=Math.max(w[k],kept(stt,k));return t};
+ const bestBuild=(exP,exK,stt=st)=>{let bs=null,bv=-1;for(const o of ORD){const sq=build(exP,exK,o),v=totOf(sq,stt);if(v>bv){bv=v;bs=sq}}return bs};
  const seq=bestBuild(new Set,new Set),Wm=val(seq),W=k=>Wm[k]||0;
  const myProj=slots.reduce((a,_,k)=>a+(locked(st[k])?cur(st[k]):Math.max(cur(st[k]),W(k))),0);
  const oppProj=s.opp?s.opp.starters.reduce((a,p)=>{if(!real(p)||!P[p])return a;const c=(()=>{if(s.opp.sg[p]){const g=G(p).find(x=>x.gid===s.opp.sg[p]);return g&&g.actual||0}const c2=G(p).filter(g=>g.status!=="pre_game");return c2.length?c2[c2.length-1].actual||0:0})();const up=upcoming(p).map(g=>dist(P[p],g));return a+(s.opp.sg[p]?c:Math.max(c,up.length?seqValue(up):0))},0):null;
@@ -53,10 +56,11 @@ async function plan(ov){
  const STAR=q=>{const l=(SEAS()[q]||{}).l10||0,g=upcoming(q)[0];const bp=g?(1-C.formBlend)*g.proj+C.formBlend*(l||g.proj):0;return Math.max(l,bp)};
  const strands=(p,k2,c)=>ids.some(q=>{if(q===p||locked(q)||sf(q)<=0||!upcoming(q).length)return false;const need=STAR(q);if(need<30||c>=need)return false;return !slots.some((sl,kk)=>kk!==k2&&!locked(st[kk])&&ok(q,sl))});
  const BAD=new Set((()=>{try{return JSON.parse(localStorage.getItem("scuttle_lock_bad")||"[]")}catch(e){return[]}})());
- const base=sum(Wm);let best=null;
- slots.forEach((_,k)=>{const p=st[k];if(!real(p)||locked(p)||live(p)||!last(p)||BAD.has(p+"|"+last(p).gid))return;const c=cur(p);
+ const dueToLock=(p,k)=>now-last(p).start>=C.settleH*36e5||[upcoming(p)[0],((seq[k]||[])[0]||{}).g].some(g=>g&&g.start-now<90*6e4);
+ const base=totOf(seq,st);let best=null;
+ slots.forEach((_,k)=>{const p=st[k];if(!real(p)||locked(p)||live(p)||!last(p)||BAD.has(p+"|"+last(p).gid)||!upcoming(p).length)return;if(!dueToLock(p,k))return;const c=cur(p);
   for(let k2=0;k2<slots.length;k2++){const o=st[k2];if(locked(o)||!ok(p,slots[k2]))continue;if(k2!==k&&real(o)&&(!ok(o,slots[k])||live(o)))continue;if(strands(p,k2,c))continue;
-   const cost=Math.max(0,base-sum(val(bestBuild(new Set([p]),new Set([k2]))))),gain=c-cost,pref=(slots[k2]==="UTIL"?1e3:0)+scarcity(k2);if(!best||gain>best.gain+1||(gain>best.gain-1&&pref<best.pref))best={p,k,k2,c,cost,gain,pref}}});
+   const stt=[...st];stt[k2]=p;if(k2!==k)stt[k]=real(o)?o:"0";const ex=new Set([k2]),cost=Math.max(0,base-totOf(bestBuild(new Set([p]),ex,stt),stt)),gain=c-cost,pref=(slots[k2]==="UTIL"?1e3:0)+scarcity(k2);if(!best||gain>best.gain+1||(gain>best.gain-1&&pref<best.pref))best={p,k,k2,c,cost,gain,pref}}});
  if(best&&slots[best.k2]==="UTIL"){const p=best.p,k=best.k;const cand=slots.map((_,k3)=>k3).filter(k3=>slots[k3]!=="UTIL"&&!locked(st[k3])&&ok(p,slots[k3])&&(k3===k||!real(st[k3])||(ok(st[k3],slots[k])&&!live(st[k3])))).sort((x,y)=>(x===k?-1:0)-(y===k?-1:0)||scarcity(x)-scarcity(y));if(cand.length)best={...best,k2:cand[0]}}
  const bar=Math.max(C.lockFloor,C.lockMargin+adj);const daysLeft=new Set(ids.flatMap(p=>upcoming(p).map(g=>g.date))).size,floorOK=c=>daysLeft<C.lockMinDays||c>=C.lockMin;
  const bank=b=>b.c>=C.bankMin&&b.c>=((SEAS()[b.p]||{}).l10||0)+C.bankOver&&b.gain>=-C.bankTol;if(best&&(best.gain>=bar||bank(best))&&floorOK(best.c)){actions.push({type:"lock",p:best.p,gid:last(best.p).gid,slot:best.k2,why:`${best.c} beats the ~${best.cost.toFixed(1)} the lineup gives up by locking him at ${slots[best.k2]}`});lines.push(`LOCK ${nm(best.p)} ${best.c} at ${slots[best.k2]}${best.k2!==best.k?` (moving from ${slots[best.k]})`:""}: costs ~${best.cost.toFixed(1)} of future value, +${best.gain.toFixed(1)}`)}
@@ -85,11 +89,11 @@ async function plan(ov){
    return}
   const c=cur(p);
   if(next&&next.p!==p&&next.g.start-now<Math.max(C.horizonMin,C.fbHorizonMin)*6e4){const soon=next.g.start-now<C.horizonMin*6e4;const r=chooseIn(k,next),when=new Date(next.g.start).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"});
-   if(r&&r.delta>C.swapMin){lines.push(`${tag}: ${c} so far; start ${nm(next.p)} (${when}, proj ${next.g.proj.toFixed(1)}): ${r.why} [+${r.delta.toFixed(1)}]`);if(!quiet)actions.push({type:"swap",slot:k,in:next.p,set:r.set,tip:next.g.start,soon,why:`start ${nm(next.p)} at ${sl}: ${r.why}`})}
+   if(r&&r.delta>C.swapMin){lines.push(`${tag}: ${c} so far; start ${nm(next.p)} (${when}, proj ${next.g.proj.toFixed(1)}): ${r.why} [+${r.delta.toFixed(1)}]`);if(!quiet)actions.push({type:"swap",slot:k,in:next.p,set:r.set,fill:r.fill,d:r.delta,tip:next.g.start,soon,why:`start ${nm(next.p)} at ${sl}: ${r.why}`})}
    else lines.push(`${tag}: ${c} so far; NOT starting ${nm(next.p)} (${when}): ${r?`holding is worth more [${r.delta.toFixed(1)}]`:"holder also plays tonight or he is unavailable"}`);return}
   lines.push(`${tag}: ${c} so far, slot target ~${T.toFixed(1)}${next?`; next: ${nm(next.p)} ${new Date(next.g.start).toLocaleString([],{weekday:"short",hour:"numeric"})}`:""}`)});
  {const sw=actions.filter(a=>a.type==="swap"&&!a.live).sort((x,y)=>x.tip-y.tip);const groups=[];for(const a of sw){const g=groups[groups.length-1];if(g&&a.tip-g[0].tip<GAP)g.push(a);else groups.push([a])}
- for(const g of groups){if(g.length<2&&g[0].fill==null)continue;const s2=[...st],touched=new Set;for(const a of g)for(const [kk,pp] of a.set){if(pp==="0"&&touched.has(kk))continue;s2[kk]=pp;touched.add(kk)}
+ for(const g of groups){if(g.length<2&&g[0].fill==null)continue;{const own={};let clash=false;for(const a of g)for(const [kk,pp] of a.set)if(real(pp)){if(own[kk]&&own[kk]!==pp)clash=true;own[kk]=pp}const keep=g.filter(a=>a.fill==null).sort((x,y)=>y.d-x.d)[0];if(clash&&keep){g.forEach(a=>{const i=actions.indexOf(a);if(a!==keep&&i>=0)actions.splice(i,1)});continue}}const s2=[...st],touched=new Set;for(const a of g)for(const [kk,pp] of a.set){if(pp==="0"&&touched.has(kk))continue;s2[kk]=pp;touched.add(kk)}
   const benched=st.filter(x=>real(x)&&!s2.includes(x));for(let kk=0;kk<s2.length;kk++)if(s2[kk]==="0"&&real(st[kk])){const f=benched.find(x=>ok(x,slots[kk])&&!locked(x));if(f){s2[kk]=f;benched.splice(benched.indexOf(f),1)}}
   const r=s2.filter(real),okm=new Set(r).size===r.length&&s2.every((x,kk)=>!real(x)||ok(x,slots[kk]));
   g.forEach(a=>{const i=actions.indexOf(a);if(i>=0)actions.splice(i,1)});
