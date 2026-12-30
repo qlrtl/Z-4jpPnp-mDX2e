@@ -1,0 +1,12 @@
+import fs from 'fs';
+const D=JSON.parse(fs.readFileSync('data.json'));const [,,file,cfgS,seedS,out]=process.argv;const cfg=JSON.parse(cfgS||'{}'),seeds=seedS.split(',').map(Number);
+const ls={scuttle_lineup_cfg:JSON.stringify({live:true,fbHorizonMin:1440,fbLeadMin:240,...cfg}),scuttle_season:JSON.stringify({players:Object.fromEntries(Object.entries(D.pl).map(([k,v])=>[k,{l10:v.l10,avg:v.avg}]))})};
+globalThis.window=globalThis;globalThis.localStorage=new Proxy(ls,{get:(t,k)=>k==='getItem'?x=>x in t?t[x]:null:k==='setItem'?(a,b)=>{t[a]=String(b)}:t[k]});
+const AP={...D.pl};for(let i=0;i<1100;i++)AP['x'+i]={};window.__scAllP=AP;window.__rpLog=[];
+const slots=D.slots.filter(x=>x!=='BN');
+window.SleeperBot={snapshot:async()=>({slots})};
+globalThis.fetch=async u=>({ok:true,json:async()=>/rosters/.test(u)?D.ros:/users/.test(u)?[]:{events:[]}});
+(0,eval)(fs.readFileSync('sim.js','utf8'));const src=fs.readFileSync(file,'utf8');ls.scuttle_lineup_js=src;
+const errs=[];const t=Date.now();const r=await __sim2Run(src,seeds,D.sch,D.rows);
+fs.writeFileSync(out,JSON.stringify({res:r.res,rp:window.__rpLog}));
+console.log(file,cfgS,'n',r.res.length,'avg',(r.res.reduce((a,b)=>a+b.bot,0)/r.res.length).toFixed(2),'err',r.err||'',r.log.length,r.log[0]||'','replays',__rpLog.length,'sec',(Date.now()-t)/1000);
