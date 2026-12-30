@@ -1,0 +1,21 @@
+name: replay-collect
+on:
+  push:
+    branches: [replay-test]
+    paths: ['replay/collect.txt']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: replay-test }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          R=$(cat replay/collect.txt)
+          for i in $(seq 80); do s=$(gh run view $R --json status -q .status); [ "$s" = completed ] && break; sleep 30; done
+          gh run download $R -D /tmp/a; mkdir -p replay/res/$R; find /tmp/a -name '*.json' -exec cp {} replay/res/$R/ \;
+          git config user.name bot; git config user.email bot@example.com; git add replay/res; git commit -m "test results"; git push
